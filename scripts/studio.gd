@@ -13,6 +13,9 @@ var tool := "brush"  # "brush", "eraser" or "stamp"
 var stamp_shape := "star"
 var brush_size := 52
 var color := Color("ff4d4d")
+var base_color := Color("ff4d4d")  # the palette color the shades are made from
+const SHADES := [0.75, 0.5, 0.25, 0.0, -0.22, -0.44, -0.66]  # lighter ... darker
+var shade_buttons: Array[IconButton] = []
 var rainbow := false
 var glitter := false
 var hue := 0.0
@@ -56,11 +59,23 @@ func _ready() -> void:
 		var c: Color = Game.colors[i]
 		b.pressed.connect(func() -> void:
 			color = c
+			base_color = c
 			rainbow = false
 			if tool == "eraser":
 				tool = "brush"
 			_refresh())
 		color_buttons.append(b)
+
+	# lighter and darker shades of the picked color
+	for i in SHADES.size():
+		var b := _button(Vector2(180, 130 + i * 60), Vector2(54, 54), Color.WHITE)
+		b.pressed.connect(func() -> void:
+			color = _shade(i)
+			rainbow = false
+			if tool == "eraser":
+				tool = "brush"
+			_refresh())
+		shade_buttons.append(b)
 
 	# tools, right side
 	var rx := [1112.0, 1190.0]
@@ -184,9 +199,17 @@ func _draw_part(ci: CanvasItem, r: Rect2, kind: String, idx: int) -> void:
 				ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+func _shade(i: int) -> Color:
+	var amount: float = SHADES[i]
+	return base_color.lightened(amount) if amount >= 0.0 else base_color.darkened(-amount)
+
+
 func _refresh() -> void:
+	for i in shade_buttons.size():
+		shade_buttons[i].paint(_shade(i))
+		shade_buttons[i].selected = not rainbow and tool != "eraser" and _shade(i).is_equal_approx(color)
 	for i in color_buttons.size():
-		color_buttons[i].selected = not rainbow and tool != "eraser" and Game.colors[i] == color
+		color_buttons[i].selected = not rainbow and tool != "eraser" and Game.colors[i] == base_color
 	for i in size_buttons.size():
 		size_buttons[i].selected = tool != "stamp" and BRUSH_SIZES[i] == brush_size
 	for i in stamp_buttons.size():
