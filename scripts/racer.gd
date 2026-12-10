@@ -80,6 +80,7 @@ func _ground_angle(x: float) -> float:
 
 func _physics_process(delta: float) -> void:
 	var g: float = 1500.0 * track.theme.gravity
+	var boost: float = track.theme.get("boost", 1.0)
 	if finished:
 		gas = false
 		brake = false
@@ -87,13 +88,13 @@ func _physics_process(delta: float) -> void:
 	if grounded:
 		var ang := _ground_angle(position.x)
 		if gas:
-			speed += 650.0 * delta
+			speed += 650.0 * boost * delta
 		elif brake:
 			speed -= (900.0 if speed > 0.0 else 420.0) * delta
 		else:
 			speed = move_toward(speed, 0.0, 200.0 * delta)
 		speed += sin(ang) * g * 0.35 * delta
-		speed = clampf(speed, -300.0, 440.0 if muddy else 760.0)
+		speed = clampf(speed, -300.0, (440.0 if muddy else 760.0) * boost)
 		if finished:
 			speed = move_toward(speed, 0.0, 1400.0 * delta)
 		vel = Vector2.from_angle(ang) * speed

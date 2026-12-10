@@ -8,6 +8,7 @@ const SCREENS := {
 	"garage": "res://scripts/garage.gd",
 	"tracks": "res://scripts/track_select.gd",
 	"race": "res://scripts/race.gd",
+	"builder": "res://scripts/builder.gd",
 }
 
 var main: Node
@@ -21,7 +22,11 @@ var cars: Array[CarDesign] = []
 var current := 0
 var p2_id := ""
 var players := 1
-var track_index := 0
+var track_index := 0  # 0-6 are the built-in worlds, 100+ are her own tracks
+var custom_slot := 0
+var custom_tracks: Array = []  # each: {"pieces": [...], "world": int, "mode": int}
+const MODES := [{"gravity": 1.0, "boost": 1.0}, {"gravity": 0.4, "boost": 1.0}, {"gravity": 1.0, "boost": 1.5}]
+const CUSTOM_SLOTS := 4
 
 var colors: Array[Color] = [
 	Color("ff4d4d"), Color("ff8a2a"), Color("ffe14a"), Color("5fcf5a"),
@@ -118,6 +123,26 @@ func _build_bodies() -> void:
 	]
 
 
+## The recipe for the track about to be raced.
+func recipe() -> Dictionary:
+	if track_index < 100:
+		return tracks[track_index]
+	var c: Dictionary = custom(track_index - 100)
+	var r: Dictionary = tracks[int(c.world)].duplicate()
+	r.pieces = c.pieces
+	r.amp = 14.0
+	r.seed = 900 + track_index
+	r.gravity = MODES[int(c.mode)].gravity
+	r.boost = MODES[int(c.mode)].boost
+	return r
+
+
+func custom(slot: int) -> Dictionary:
+	while custom_tracks.size() < CUSTOM_SLOTS:
+		custom_tracks.append({"pieces": [], "world": custom_tracks.size() % tracks.size(), "mode": 0})
+	return custom_tracks[slot]
+
+
 func goto(screen: String) -> void:
 	cursor_enabled = true
 	main.show_screen.call_deferred(SCREENS[screen])
@@ -191,7 +216,7 @@ func save_game() -> void:
 	var list := []
 	for c in cars:
 		list.append(c.to_dict())
-	var data := {"stars": stars, "unlocked": unlocked.keys(), "cars": list, "current": current, "p2": p2_id}
+	var data := {"stars": stars, "unlocked": unlocked.keys(), "cars": list, "current": current, "p2": p2_id, "custom": custom_tracks}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data))
@@ -211,6 +236,13 @@ func load_game() -> void:
 			cars.append(CarDesign.from_dict(d))
 	current = int(parsed.get("current", 0))
 	p2_id = str(parsed.get("p2", ""))
+	for c in parsed.get("custom", []):
+		if c is Dictionary and c.get("pieces") is Array:
+			var pieces: Array = []
+			for piece in c.pieces:
+				if str(piece) in Track.PIECES:
+					pieces.append(str(piece))
+			custom_tracks.append({"pieces": pieces, "world": clampi(int(c.get("world", 0)), 0, tracks.size() - 1), "mode": clampi(int(c.get("mode", 0)), 0, MODES.size() - 1)})
 
 
 # ---- small shared UI bits ----

@@ -8,6 +8,9 @@ const DX := 20.0
 const BASE_Y := 520.0
 const RAMP_LEN := 340.0
 const MUD_LEN := 380.0
+const PIECE_START := 1300.0
+const PIECE_LEN := 700.0
+const PIECES := ["flat", "hill", "dip", "bumps", "ramp", "bigramp", "mud", "wash"]
 
 var theme: Dictionary
 var heights := PackedFloat32Array()
@@ -23,6 +26,8 @@ var t := 0.0
 func build(recipe: Dictionary) -> void:
 	theme = recipe
 	length = recipe.length
+	if recipe.has("pieces"):
+		length = PIECE_START + recipe.pieces.size() * PIECE_LEN + 1500.0
 	finish_x = length - 500.0
 	var rng := RandomNumberGenerator.new()
 	rng.seed = recipe.seed
@@ -35,21 +40,29 @@ func build(recipe: Dictionary) -> void:
 		var fade := smoothstep(500.0, 1100.0, x) * (1.0 - smoothstep(length - 1300.0, length - 700.0, x))
 		var y: float = sin(x / recipe.wave + p1) * recipe.amp + sin(x / (recipe.wave * 0.37) + p2) * recipe.amp * 0.3
 		heights[i] = BASE_Y - y * fade
-	var feats: Array = recipe.features
-	var spacing := (length - 3000.0) / feats.size()
-	for k in feats.size():
-		var x0 := snappedf(1500.0 + k * spacing, DX)
-		match feats[k]:
-			"ramp":
+	# features: built-in worlds spread them out evenly, built tracks place one piece per slot
+	var placed: Array = []
+	if recipe.has("pieces"):
+		for k in recipe.pieces.size():
+			placed.append([recipe.pieces[k], PIECE_START + k * PIECE_LEN + 120.0])
+	else:
+		var feats: Array = recipe.features
+		var spacing := (length - 3000.0) / feats.size()
+		for k in feats.size():
+			placed.append([feats[k], 1500.0 + k * spacing])
+	for item in placed:
+		var kind: String = item[0]
+		var x0 := snappedf(item[1], DX)
+		match kind:
+			"ramp", "bigramp":
 				ramps.append(x0)
-				var h := 120.0
-				for i in range(roundi(x0 / DX), roundi((x0 + RAMP_LEN) / DX) + 1):
-					var u := clampf((i * DX - x0) / RAMP_LEN, 0.0, 1.0)
-					heights[i] -= h * pow(u, 1.7)
 			"mud":
 				muds.append(x0)
 			"wash":
-				washes.append(x0)
+				washes.append(x0 + 170.0)
+		var span := RAMP_LEN if kind in ["ramp", "bigramp"] else 460.0
+		for i in range(roundi(x0 / DX), roundi((x0 + span) / DX) + 1):
+			heights[i] += piece_offset(kind, clampf((i * DX - x0) / span, 0.0, 1.0))
 	# stars along the ground, and arcs of stars after each ramp
 	var x := 700.0
 	while x < finish_x - 200.0:
@@ -63,6 +76,22 @@ func build(recipe: Dictionary) -> void:
 	for w in washes:
 		_add_wash_drops(w)
 	queue_redraw()
+
+
+## How far a piece moves the ground at position u (0..1) along it. Negative is up.
+static func piece_offset(kind: String, u: float) -> float:
+	match kind:
+		"ramp":
+			return -120.0 * pow(u, 1.7) if u < 1.0 else -120.0
+		"bigramp":
+			return -200.0 * pow(u, 1.7) if u < 1.0 else -200.0
+		"hill":
+			return -130.0 * pow(sin(PI * u), 2)
+		"dip":
+			return 110.0 * pow(sin(PI * u), 2)
+		"bumps":
+			return -30.0 * pow(sin(PI * u * 5.0), 2)
+	return 0.0
 
 
 func _near(list: Array[float], x: float, before: float, after: float) -> bool:

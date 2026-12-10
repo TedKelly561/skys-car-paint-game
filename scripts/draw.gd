@@ -203,6 +203,9 @@ static func icon(ci: CanvasItem, icon_name: String, r: Rect2, col: Color) -> voi
 				var o := c + Vector2((i - (n - 1) * 0.5) * 0.85, 0) * s
 				ci.draw_circle(o + Vector2(0, -0.4) * s, s * 0.3, col)
 				ci.draw_colored_polygon(PackedVector2Array([o + Vector2(-0.38, 0.75) * s, o + Vector2(-0.3, 0.05) * s, o + Vector2(0.3, 0.05) * s, o + Vector2(0.38, 0.75) * s]), col)
+		"build":
+			ci.draw_line(c + Vector2(-0.6, 0.7) * s, c + Vector2(0.2, -0.1) * s, Color("c98a4a"), s * 0.24)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.25, -0.35) * s, c + Vector2(0.3, -0.9) * s, c + Vector2(0.85, -0.35) * s, c + Vector2(0.3, 0.2) * s]), col)
 		"rainbow":
 			var cols := [Color("ff4d4d"), Color("ffa23a"), Color("ffe14a"), Color("5fcf5a"), Color("4aa8ff"), Color("a779e9")]
 			for i in cols.size():

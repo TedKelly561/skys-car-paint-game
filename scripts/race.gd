@@ -74,7 +74,7 @@ class Hud extends Control:
 func _ready() -> void:
 	size = Vector2(1280, 800)
 	Game.cursor_enabled = false
-	var recipe: Dictionary = Game.tracks[Game.track_index]
+	var recipe: Dictionary = Game.recipe()
 	var n := Game.players
 	zoom = 1.0 if n == 1 else 0.72
 

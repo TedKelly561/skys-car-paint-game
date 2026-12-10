@@ -10,6 +10,7 @@ An original kids' game: design and paint your own car, then drive it through the
 - **Seven worlds**: Sunny Hills, Squishy Swamp, Dino Valley, Moon Hop, Frosty Peaks, Lava Land and Rainbow Galaxy. Ramps, mud puddles and car washes.
 - **Stars, no losing**: collect stars, do flips for bonus stars, spend stars on parts.
 - **Two players**: split screen, player 1 on top.
+- **Track builder** (hammer button on the world screen): four save slots. Tap pieces to add them (flat, hill, dip, bumps, ramp, big ramp, mud, car wash), tap a piece on the track to remove it, pick the world, and pick how cars run: normal, floaty or turbo.
 
 ## Controls
 
@@ -32,5 +33,6 @@ Open the folder in Godot 4.3 or newer and press Play. To make builds, use Projec
 - `scripts/studio.gd`: the paint studio.
 - `scripts/car_visual.gd`, `scripts/car_design.gd`: how a car is drawn and saved.
 - `scripts/track.gd`, `scripts/racer.gd`, `scripts/race.gd`, `scripts/backdrop.gd`: the tracks and driving.
+- `scripts/builder.gd`: the track builder.
 - `scripts/garage.gd`, `scripts/menu.gd`, `scripts/track_select.gd`: the other screens.
 - `scripts/cursor.gd`: the controller pointer. `scripts/sfx.gd`: sound effects.

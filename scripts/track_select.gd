@@ -21,6 +21,11 @@ func _ready() -> void:
 		add_child(b)
 		p_buttons.append(b)
 
+	var build := IconButton.make(Vector2(150, 90), Color("7a5ab8"), "build")
+	build.position = Vector2(860, 20)
+	build.pressed.connect(func() -> void: Game.goto("builder"))
+	add_child(build)
+
 	var counter := Game.star_counter()
 	counter.position = Vector2(1070, 30)
 	add_child(counter)
