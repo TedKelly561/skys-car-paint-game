@@ -1,0 +1,6 @@
+{
+  "name": "paint-and-race",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "kv_namespaces": [{ "binding": "FILES", "id": "2ba4a9253a13427da9e864981384d80a" }]
+}

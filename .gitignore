@@ -1,4 +1,5 @@
 .godot/
 *.translation
-build/
+build/*
+!build/.gdignore
 .DS_Store
