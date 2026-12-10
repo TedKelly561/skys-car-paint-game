@@ -9,6 +9,7 @@ signal reached_finish
 const WB := 52.0  # half the distance between the wheels
 const CAR_SCALE := 0.5
 const HALF_H := 48.0  # half the car's height on screen
+const BELLY := 14.0  # how far a bump may rise between the wheels
 const HALF_L := 86.0  # a bit under half its length
 
 var track: Track
@@ -74,12 +75,21 @@ func _particles(amount: int, life: float, sz: float) -> CPUParticles2D:
 	return p
 
 
+## Height a wheel rests at: the highest bit of ground under the tyre, so it rolls over bumps.
+func _wheel_y(x: float) -> float:
+	return minf(track.height(x), minf(track.height(x - 18.0), track.height(x + 18.0)))
+
+
+## Where the car sits: on its two wheels, but lifted if a bump would poke into its belly.
 func _ground_y(x: float) -> float:
-	return (track.height(x - WB) + track.height(x + WB)) * 0.5
+	var y := (_wheel_y(x - WB) + _wheel_y(x + WB)) * 0.5
+	for off in [-26.0, 0.0, 26.0]:
+		y = minf(y, track.height(x + off) + BELLY)
+	return y
 
 
 func _ground_angle(x: float) -> float:
-	return atan2(track.height(x + WB) - track.height(x - WB), 2.0 * WB)
+	return atan2(_wheel_y(x + WB) - _wheel_y(x - WB), 2.0 * WB)
 
 
 ## Hop into the air. Only works when the wheels are on the ground.
@@ -119,7 +129,7 @@ func _physics_process(delta: float) -> void:
 		var by := position.y + vel.y * delta
 		if gy < position.y - 40.0:
 			speed = 0.0  # a wall (the back of a ramp): just stop
-		elif gy > by + 6.0:
+		elif gy > by + 10.0:
 			grounded = false
 			righting = false
 			flip_acc = 0.0
@@ -145,15 +155,22 @@ func _physics_process(delta: float) -> void:
 				flip_acc = 0.0
 				flipped.emit()
 		else:
-			# no flip button held: the car gently levels itself out for a soft landing
-			rotation = rotate_toward(rotation, slope, 1.8 * delta)
+			# No flip button held: the nose follows the arc of the jump, up on the way up
+			# and down on the way down, so the car lands on its front wheels, not its tail.
+			var aim := slope
+			if absf(vel.x) > 60.0:
+				aim = clampf(atan2(vel.y, absf(vel.x)) * 0.75, -0.6, 0.75)
+			rotation = rotate_toward(rotation, aim, 3.2 * delta)
 		var tilt := absf(angle_difference(rotation, slope))
-		var reach := absf(cos(tilt)) * HALF_H + absf(sin(tilt)) * HALF_L
-		var gy := _ground_y(center.x)
-		if center.y + reach >= gy:
+		# Touching the ground? Check all four corners of the car against the ground under each.
+		var dig := 0.0
+		for corner in [Vector2(-HALF_L, -HALF_H), Vector2(HALF_L, -HALF_H), Vector2(-HALF_L, HALF_H), Vector2(HALF_L, HALF_H)]:
+			var p: Vector2 = center + corner.rotated(rotation)
+			dig = maxf(dig, p.y - track.height(p.x))
+		if dig >= 0.0:
 			if tilt > 0.9:
 				# Landed on its side or roof: bounce and roll back onto the wheels.
-				center.y = gy - reach
+				center.y -= dig
 				vel.y = -maxf(380.0, absf(vel.y) * 0.45)
 				vel.x *= 0.85
 				righting = true
@@ -163,7 +180,7 @@ func _physics_process(delta: float) -> void:
 				righting = false
 				rotation = slope
 				speed = vel.dot(Vector2.from_angle(slope))
-				position = Vector2(center.x, gy)
+				position = Vector2(center.x, _ground_y(center.x))
 		if not grounded:
 			position = center - Vector2(0, -HALF_H).rotated(rotation)
 	visual.spin(speed * delta / (visual.wheels[0].radius * CAR_SCALE))
