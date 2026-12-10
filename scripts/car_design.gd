@@ -9,7 +9,7 @@ var id := ""
 var body := 0
 var wheel := 0
 var driver := 0
-var extra := 0
+var extras: Array = []  # attachment numbers; a car can wear several
 var rainbow := false
 var glitter := false
 var paint: Image
@@ -32,7 +32,7 @@ static func make_default(col: Color, body_index: int) -> CarDesign:
 
 
 func to_dict() -> Dictionary:
-	return {"id": id, "body": body, "wheel": wheel, "driver": driver, "extra": extra, "rainbow": rainbow, "glitter": glitter}
+	return {"id": id, "body": body, "wheel": wheel, "driver": driver, "extras": extras, "rainbow": rainbow, "glitter": glitter}
 
 
 static func from_dict(d: Dictionary) -> CarDesign:
@@ -41,7 +41,9 @@ static func from_dict(d: Dictionary) -> CarDesign:
 	c.body = int(d.get("body", 0))
 	c.wheel = int(d.get("wheel", 0))
 	c.driver = int(d.get("driver", 0))
-	c.extra = int(d.get("extra", 0))
+	for e in d.get("extras", [d.get("extra", 0)]):
+		if int(e) > 0 and int(e) < Game.extras.size() and not c.extras.has(int(e)):
+			c.extras.append(int(e))
 	c.rainbow = bool(d.get("rainbow", false))
 	c.glitter = bool(d.get("glitter", false))
 	var path := c.paint_path()

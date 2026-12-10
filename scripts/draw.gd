@@ -2,10 +2,11 @@ class_name Draw
 ## Shared drawing helpers. All art in the game is drawn from code.
 
 
-const EXTRA_ANCHOR := ["roof", "rear", "roof", "rear", "tail", "front", "roof"]
+const EXTRA_ANCHOR := ["roof", "rear", "roof", "rear", "tail", "front", "roof", "rear", "roof", "roof", "roof", "tail", "rear"]
 
 
-## Attachments: 1 spoiler, 2 roof lights, 3 flag, 4 rocket, 5 plow, 6 horns.
+## Attachments: 1 spoiler, 2 roof lights, 3 flag, 4 rocket, 5 plow, 6 horns,
+## 7 wings, 8 crown, 9 siren, 10 surfboard, 11 dino tail, 12 balloons.
 static func extra(ci: CanvasItem, type: int, p: Vector2) -> void:
 	var dark := Color("26262e")
 	match type:
@@ -38,6 +39,45 @@ static func extra(ci: CanvasItem, type: int, p: Vector2) -> void:
 			for sx in [-1.0, 1.0]:
 				ci.draw_colored_polygon(PackedVector2Array([p + Vector2(sx * 12, 8), p + Vector2(sx * 52, 4), p + Vector2(sx * 64, -44), p + Vector2(sx * 34, -12)]), dark)
 				ci.draw_colored_polygon(PackedVector2Array([p + Vector2(sx * 20, 3), p + Vector2(sx * 48, 0), p + Vector2(sx * 59, -32), p + Vector2(sx * 37, -7)]), Color("fff4d6"))
+		7:
+			var wing := PackedVector2Array([p + Vector2(14, 4), p + Vector2(-26, -72), p + Vector2(-96, -104), p + Vector2(-66, -56), p + Vector2(-108, -62), p + Vector2(-62, -24), p + Vector2(-88, -14), p + Vector2(-20, 14)])
+			ci.draw_colored_polygon(wing, Color.WHITE)
+			wing.append(wing[0])
+			ci.draw_polyline(wing, dark, 5.0)
+			ci.draw_line(p + Vector2(-10, -10), p + Vector2(-60, -66), Color("c9d6ea"), 4.0)
+		8:
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-46, 4), p + Vector2(-52, -60), p + Vector2(-24, -34), p + Vector2(0, -70), p + Vector2(24, -34), p + Vector2(52, -60), p + Vector2(46, 4)]), dark)
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-40, -2), p + Vector2(-45, -48), p + Vector2(-24, -26), p + Vector2(0, -60), p + Vector2(24, -26), p + Vector2(45, -48), p + Vector2(40, -2)]), Color("ffd84a"))
+			for i in 3:
+				ci.draw_circle(p + Vector2(-22 + i * 22, -12), 6.0, [Color("ff4d4d"), Color("4ad3e8"), Color("ff5fa2")][i])
+		9:
+			ci.draw_rect(Rect2(p + Vector2(-40, -14), Vector2(80, 18)), dark)
+			ci.draw_circle(p + Vector2(-16, -22), 20.0, dark)
+			ci.draw_circle(p + Vector2(16, -22), 20.0, dark)
+			ci.draw_circle(p + Vector2(-16, -22), 15.0, Color("ff4d4d"))
+			ci.draw_circle(p + Vector2(16, -22), 15.0, Color("4a7dff"))
+			ci.draw_rect(Rect2(p + Vector2(-36, -12), Vector2(72, 12)), Color("b8bdc9"))
+		10:
+			for x in [-44.0, 44.0]:
+				ci.draw_line(p + Vector2(x, 4), p + Vector2(x, -16), dark, 7.0)
+			ellipse(ci, p + Vector2(-6, -24), 122.0, 15.0, dark)
+			ellipse(ci, p + Vector2(-6, -24), 116.0, 10.0, Color("4ad3e8"))
+			ci.draw_rect(Rect2(p + Vector2(-100, -27), Vector2(190, 6)), Color("ff5fa2"))
+		11:
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(16, -30), p + Vector2(-64, -22), p + Vector2(-138, 22), p + Vector2(-64, 20), p + Vector2(16, 22)]), dark)
+			for i in 3:
+				var b := p + Vector2(-26 - i * 30, -22 + i * 5)
+				ci.draw_colored_polygon(PackedVector2Array([b + Vector2(-12, 4), b + Vector2(-6, -24), b + Vector2(12, 2)]), Color("ff8a2a"))
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(14, -23), p + Vector2(-62, -15), p + Vector2(-118, 17), p + Vector2(-62, 14), p + Vector2(14, 16)]), Color("46b877"))
+		12:
+			var tops := [Vector2(-40, -118), Vector2(-6, -150), Vector2(30, -116)]
+			var cols := [Color("ff4d4d"), Color("ffe14a"), Color("4a7dff")]
+			for i in 3:
+				ci.draw_line(p + Vector2(0, 4), p + tops[i], dark, 3.0)
+			for i in 3:
+				ellipse(ci, p + tops[i] + Vector2(0, -24), 26.0, 31.0, dark)
+				ellipse(ci, p + tops[i] + Vector2(0, -24), 21.0, 26.0, cols[i])
+				ci.draw_circle(p + tops[i] + Vector2(-7, -33), 5.0, Color(1, 1, 1, 0.7))
 
 
 static func ellipse_pts(c: Vector2, rx: float, ry: float, n := 24) -> PackedVector2Array:
@@ -139,10 +179,33 @@ static func _eye(ci: CanvasItem, c: Vector2, r: float) -> void:
 	ci.draw_circle(c + Vector2(r * 0.3, 0), r * 0.5, Color("1c1c22"))
 
 
-static func driver(ci: CanvasItem, c: Vector2, r: float, type: int) -> void:
+static func _tail(ci: CanvasItem, c: Vector2, r: float, col: Color, wag: float, pointed := false) -> void:
+	var root := c + Vector2(-0.75, 0.75) * r
+	var mid := root + Vector2.from_angle(-PI * 0.5 - 0.7 + wag * 0.35) * r * 0.9
+	var tip := mid + Vector2.from_angle(-PI * 0.5 - 0.2 + wag * 0.75) * r * 0.9
+	ci.draw_polyline(PackedVector2Array([root, mid, tip]), col, r * (0.22 if pointed else 0.34))
+	ci.draw_circle(mid, r * (0.11 if pointed else 0.17), col)
+	if not pointed:
+		ci.draw_circle(tip, r * 0.17, col)
+
+
+## Draws a driver's head. `wag` (-1..1) moves the tail, tongue or antennae.
+static func driver(ci: CanvasItem, c: Vector2, r: float, type: int, wag := 0.0) -> void:
 	match type:
+		4:  # dog
+			var fur := Color("c68a4e")
+			_tail(ci, c, r, fur, wag)
+			ci.draw_circle(c, r, fur)
+			for sx in [-1.0, 1.0]:
+				ellipse(ci, c + Vector2(sx * 0.95, 0.05) * r, r * 0.32, r * 0.62, Color("7a4a22"))
+			ellipse(ci, c + Vector2(0.15, 0.42) * r, r * 0.55, r * 0.42, Color("f5e6d0"))
+			_eye(ci, c + Vector2(-0.3, -0.25) * r, r * 0.22)
+			_eye(ci, c + Vector2(0.5, -0.25) * r, r * 0.22)
+			ci.draw_circle(c + Vector2(0.15, 0.22) * r, r * 0.16, Color("26262e"))
+			ellipse(ci, c + Vector2(0.15, 0.72 + 0.06 * wag) * r, r * 0.16, r * 0.24, Color("ff7ab8"))
 		0:  # cat
 			var fur := Color("f6a23a")
+			_tail(ci, c, r, fur, wag)
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.9, -0.3) * r, c + Vector2(-0.75, -1.25) * r, c + Vector2(-0.15, -0.8) * r]), fur)
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0.9, -0.3) * r, c + Vector2(0.75, -1.25) * r, c + Vector2(0.15, -0.8) * r]), fur)
 			ci.draw_circle(c, r, fur)
@@ -160,8 +223,11 @@ static func driver(ci: CanvasItem, c: Vector2, r: float, type: int) -> void:
 			_eye(ci, c + Vector2(-0.5, -0.65) * r, r * 0.28)
 			_eye(ci, c + Vector2(0.5, -0.65) * r, r * 0.28)
 			ci.draw_arc(c + Vector2(0, 0.05 * r), r * 0.6, 0.25, PI - 0.25, 12, Color("1f6b1c"), 3.0)
+			if wag > 0.55:  # the frog flicks its tongue
+				ci.draw_line(c + Vector2(0.2, 0.6) * r, c + Vector2(0.9, 0.9) * r, Color("ff5fa2"), r * 0.16)
 		2:  # dino
 			var skin := Color("46b877")
+			_tail(ci, c + Vector2(-0.2, -0.1) * r, r, skin, wag, true)
 			for i in 4:
 				var b := c + Vector2(-0.95 + i * 0.32, -0.55 - 0.18 * sin(i * 1.0)) * r
 				ci.draw_colored_polygon(PackedVector2Array([b + Vector2(-0.2, 0.3) * r, b + Vector2(0, -0.4) * r, b + Vector2(0.22, 0.3) * r]), Color("ff8a2a"))
@@ -175,8 +241,9 @@ static func driver(ci: CanvasItem, c: Vector2, r: float, type: int) -> void:
 		3:  # alien
 			var skin := Color("a779e9")
 			for s in [-1.0, 1.0]:
-				ci.draw_line(c + Vector2(0.4 * s, -0.7) * r, c + Vector2(0.7 * s, -1.35) * r, Color("7a4fc0"), 3.0)
-				ci.draw_circle(c + Vector2(0.7 * s, -1.35) * r, r * 0.17, Color("ffd84a"))
+				var top := c + Vector2(0.7 * s + wag * 0.3, -1.35) * r
+				ci.draw_line(c + Vector2(0.4 * s, -0.7) * r, top, Color("7a4fc0"), 3.0)
+				ci.draw_circle(top, r * 0.17, Color("ffd84a"))
 			ellipse(ci, c, r * 0.95, r * 1.05, skin)
 			_eye(ci, c + Vector2(0.05, -0.2) * r, r * 0.45)
 			ci.draw_arc(c + Vector2(0.05, 0.35) * r, r * 0.35, 0.3, PI - 0.3, 10, Color("4a2a80"), 3.0)
@@ -190,6 +257,17 @@ static func icon(ci: CanvasItem, icon_name: String, r: Rect2, col: Color) -> voi
 	match icon_name:
 		"play", "next":
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.5, -0.7) * s, c + Vector2(0.75, 0) * s, c + Vector2(-0.5, 0.7) * s]), col)
+		"flipb", "flipf":
+			var dirx := -1.0 if icon_name == "flipb" else 1.0
+			if dirx < 0.0:
+				ci.draw_arc(c, s * 0.55, -PI * 0.5, PI, 20, col, s * 0.2)
+			else:
+				ci.draw_arc(c, s * 0.55, 0.0, PI * 1.5, 20, col, s * 0.2)
+			var tip := c + Vector2(0, -0.55) * s
+			ci.draw_colored_polygon(PackedVector2Array([tip + Vector2(-0.05 * dirx, -0.4) * s, tip + Vector2(0.55 * dirx, 0) * s, tip + Vector2(-0.05 * dirx, 0.4) * s]), col)
+		"up":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.7, 0.05) * s, c + Vector2(0, -0.8) * s, c + Vector2(0.7, 0.05) * s]), col)
+			ci.draw_rect(Rect2(c + Vector2(-0.25, 0) * s, Vector2(0.5, 0.75) * s), col)
 		"back":
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0.05, -0.7) * s, c + Vector2(-0.8, 0) * s, c + Vector2(0.05, 0.7) * s]), col)
 			ci.draw_rect(Rect2(c + Vector2(0, -0.25) * s, Vector2(0.75, 0.5) * s), col)

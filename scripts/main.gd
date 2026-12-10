@@ -26,6 +26,8 @@ func _dev_args() -> void:
 			Game.players = int(a.get_slice("=", 1))
 		elif a.begins_with("--stars="):
 			Game.stars = int(a.get_slice("=", 1))
+		elif a.begins_with("--tab="):
+			Game.dev_tab = a.get_slice("=", 1)
 		elif a == "--gas":
 			Game.dev_gas = true
 		elif a.begins_with("--shot="):

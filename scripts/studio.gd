@@ -28,7 +28,11 @@ var solids := {}
 var color_buttons: Array[IconButton] = []
 var size_buttons: Array[IconButton] = []
 var stamp_buttons: Array[IconButton] = []
-var part_buttons := {"body": [], "wheel": [], "driver": [], "extra": []}
+var part_buttons := {}  # part number -> button, for the open tab
+var tab := "body"
+var tab_buttons := {}
+var part_holder: Control
+const TAB_ICON := {"body": 0, "wheel": 0, "driver": 0, "extra": 1}
 var eraser_button: IconButton
 var rainbow_button: IconButton
 var glitter_button: IconButton
@@ -120,19 +124,19 @@ func _ready() -> void:
 			_refresh())
 		stamp_buttons.append(b)
 
-	# parts, bottom row: bodies, wheels, drivers, attachments
-	var counts := {"body": Game.bodies.size(), "wheel": Game.wheels.size(), "driver": Game.drivers.size(), "extra": Game.extras.size()}
-	var x := 14.0
-	for kind in ["body", "wheel", "driver", "extra"]:
-		for i in counts[kind]:
-			var b := _button(Vector2(x, 714), Vector2(58, 58), Color("f2f2f7"))
-			var k: String = kind
-			var idx: int = i
-			b.draw_fn = func(ci: CanvasItem, r: Rect2) -> void: _draw_part(ci, r, k, idx)
-			b.pressed.connect(func() -> void: _pick_part(k, idx))
-			part_buttons[kind].append(b)
-			x += 61.0
-		x += 10.0
+	# parts, bottom row: four tabs (bodies, wheels, drivers, add-ons) and the parts for the open tab
+	var kinds := ["body", "wheel", "driver", "extra"]
+	for i in kinds.size():
+		var b := _button(Vector2(10 + (i % 2) * 58, 692 + (i / 2) * 54), Vector2(54, 50), Color("5a6a9a"))
+		var k: String = kinds[i]
+		b.draw_fn = func(ci: CanvasItem, r: Rect2) -> void: _draw_part(ci, r.grow(-4), k, TAB_ICON[k])
+		b.pressed.connect(func() -> void:
+			tab = k
+			_build_parts())
+		tab_buttons[k] = b
+	if Game.dev_tab != "":
+		tab = Game.dev_tab
+	_build_parts()
 	_refresh()
 	if Game.dev_gas:
 		_dev_demo()
@@ -157,6 +161,35 @@ func _dev_demo() -> void:
 	_refresh()
 
 
+func _build_parts() -> void:
+	if part_holder:
+		part_holder.queue_free()
+	part_holder = Control.new()
+	part_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(part_holder)
+	part_buttons = {}
+	var order: Array = []
+	match tab:
+		"body":
+			order = range(Game.bodies.size())
+		"wheel":
+			order = range(Game.wheels.size())
+		"driver":
+			order = Game.driver_order
+		"extra":
+			order = range(Game.extras.size())
+	for n in order.size():
+		var idx: int = order[n]
+		var b := IconButton.make(Vector2(82, 82), Color("f2f2f7"))
+		b.position = Vector2(134 + n * 88, 702)
+		var k := tab
+		b.draw_fn = func(ci: CanvasItem, r: Rect2) -> void: _draw_part(ci, r, k, idx)
+		b.pressed.connect(func() -> void: _pick_part(k, idx))
+		part_holder.add_child(b)
+		part_buttons[idx] = b
+	_refresh()
+
+
 func _button(pos: Vector2, sz: Vector2, col: Color, icon_id := "") -> IconButton:
 	var b := IconButton.make(sz, col, icon_id)
 	b.position = pos
@@ -176,25 +209,27 @@ func _draw() -> void:
 
 func _draw_part(ci: CanvasItem, r: Rect2, kind: String, idx: int) -> void:
 	var c := r.get_center()
+	var f := r.size.x / 82.0
 	match kind:
 		"body":
 			var pts := PackedVector2Array()
 			for p: Vector2 in Game.bodies[idx].poly:
-				pts.append(c + (p - Vector2(200, 95)) * 0.115)
+				pts.append(c + (p - Vector2(200, 95)) * 0.17 * f)
 			ci.draw_colored_polygon(pts, Color("ff5fa2"))
 			pts.append(pts[0])
 			ci.draw_polyline(pts, Color("26262e"), 3.0)
 		"wheel":
-			Draw.wheel(ci, c, 17.0 if idx == 3 else 19.0, idx)
+			Draw.wheel(ci, c, (25.0 if idx == 3 else 28.0) * f, idx)
 		"driver":
-			Draw.driver(ci, c + Vector2(0, 4), 15.0, idx)
+			Draw.driver(ci, c + Vector2(3, 5) * f, 21.0 * f, idx)
 		"extra":
 			if idx == 0:
-				ci.draw_arc(c, 14.0, 0.0, TAU, 24, Color("9aa0ad"), 4.0)
-				ci.draw_line(c + Vector2(-10, 10), c + Vector2(10, -10), Color("9aa0ad"), 4.0)
+				ci.draw_arc(c, 20.0 * f, 0.0, TAU, 24, Color("9aa0ad"), 5.0)
+				ci.draw_line(c + Vector2(-14, 14) * f, c + Vector2(14, -14) * f, Color("9aa0ad"), 5.0)
 			else:
-				var offs := [Vector2.ZERO, Vector2(8, 22), Vector2(0, 14), Vector2(40, 46), Vector2(44, 0), Vector2(-20, 10), Vector2(0, 18)]
-				ci.draw_set_transform(c, 0.0, Vector2(0.45, 0.45))
+				var offs := [Vector2.ZERO, Vector2(8, 22), Vector2(0, 14), Vector2(40, 46), Vector2(44, 0), Vector2(-20, 10), Vector2(0, 18), Vector2(44, 46), Vector2(0, 30), Vector2(0, 20), Vector2(6, 24), Vector2(60, 4), Vector2(6, 84)]
+				var sc := (0.42 if idx in [10, 11, 12] else 0.62) * f
+				ci.draw_set_transform(c, 0.0, Vector2(sc, sc))
 				Draw.extra(ci, idx, offs[idx])
 				ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
@@ -217,18 +252,30 @@ func _refresh() -> void:
 	eraser_button.selected = tool == "eraser"
 	rainbow_button.selected = rainbow
 	glitter_button.selected = glitter
-	var chosen := {"body": design.body, "wheel": design.wheel, "driver": design.driver, "extra": design.extra}
-	for kind in part_buttons:
-		for i in part_buttons[kind].size():
-			var b: IconButton = part_buttons[kind][i]
-			b.selected = chosen[kind] == i
-			b.cost = 0 if Game.is_unlocked(kind, i) else Game.cost_of(kind, i)
+	for k in tab_buttons:
+		tab_buttons[k].selected = k == tab
+	for idx: int in part_buttons:
+		var b: IconButton = part_buttons[idx]
+		if tab == "extra":
+			b.selected = design.extras.has(idx) or (idx == 0 and design.extras.is_empty())
+		else:
+			b.selected = design.get(tab) == idx
+		b.cost = 0 if Game.is_unlocked(tab, idx) else Game.cost_of(tab, idx)
 
 
 func _pick_part(kind: String, idx: int) -> void:
 	if not Game.is_unlocked(kind, idx) and not Game.try_buy(kind, idx):
 		return
-	design.set(kind, idx)
+	if kind == "extra":
+		# add-ons switch on and off, so a car can wear several; the first button takes them all off
+		if idx == 0:
+			design.extras.clear()
+		elif design.extras.has(idx):
+			design.extras.erase(idx)
+		else:
+			design.extras.append(idx)
+	else:
+		design.set(kind, idx)
 	car.rebuild()
 	_refresh()
 	_autosave()

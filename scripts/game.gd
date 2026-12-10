@@ -15,6 +15,7 @@ var main: Node
 var start_screen := "menu"
 var cursor_enabled := true
 var dev_gas := false
+var dev_tab := ""
 
 var stars := 0
 var unlocked := {}
@@ -37,8 +38,9 @@ var colors: Array[Color] = [
 
 var bodies: Array = []
 var wheels := [{"cost": 0}, {"cost": 0}, {"cost": 10}, {"cost": 20}]
-var drivers := [{"cost": 0}, {"cost": 0}, {"cost": 10}, {"cost": 20}]
-var extras := [{"cost": 0}, {"cost": 0}, {"cost": 5}, {"cost": 5}, {"cost": 10}, {"cost": 10}, {"cost": 15}]
+var drivers := [{"cost": 0}, {"cost": 0}, {"cost": 10}, {"cost": 20}, {"cost": 0}]  # cat, frog, dino, alien, dog
+var driver_order := [0, 4, 2, 1, 3]  # shown as cat, dog, dinosaur, frog, alien
+var extras := [{"cost": 0}, {"cost": 0}, {"cost": 5}, {"cost": 5}, {"cost": 10}, {"cost": 10}, {"cost": 15}, {"cost": 15}, {"cost": 10}, {"cost": 5}, {"cost": 10}, {"cost": 15}, {"cost": 5}]
 var stamps := ["star", "heart", "flower", "bolt", "moon", "dot"]
 
 var tracks := [
@@ -126,6 +128,37 @@ func _build_bodies() -> void:
 			"poly": PackedVector2Array([Vector2(26, 120), Vector2(26, 60), Vector2(148, 60), Vector2(160, 4), Vector2(274, 4), Vector2(306, 58), Vector2(374, 66), Vector2(378, 120)]),
 			"window": PackedVector2Array([Vector2(172, 56), Vector2(180, 14), Vector2(266, 14), Vector2(292, 56)]),
 			"face": Vector2(228, 38), "roof": Vector2(217, 4), "rear": Vector2(44, 60), "front": Vector2(378, 100), "tail": Vector2(26, 108),
+		},
+		# race car, bus, rocket car, shark car, long car
+		{
+			"cost": 10,
+			"poly": PackedVector2Array([Vector2(8, 160), Vector2(8, 70), Vector2(40, 70), Vector2(40, 112), Vector2(120, 104), Vector2(170, 60), Vector2(250, 58), Vector2(300, 104), Vector2(392, 128), Vector2(392, 160)]),
+			"window": PackedVector2Array([Vector2(176, 100), Vector2(196, 70), Vector2(246, 68), Vector2(282, 100)]),
+			"face": Vector2(226, 80), "roof": Vector2(215, 58), "rear": Vector2(24, 70), "front": Vector2(392, 145), "tail": Vector2(8, 140),
+		},
+		{
+			"cost": 10,
+			"poly": PackedVector2Array([Vector2(14, 160), Vector2(14, 24), Vector2(330, 24), Vector2(380, 70), Vector2(388, 160)]),
+			"window": PackedVector2Array([Vector2(150, 96), Vector2(150, 42), Vector2(318, 42), Vector2(356, 96)]),
+			"face": Vector2(296, 70), "roof": Vector2(180, 24), "rear": Vector2(34, 24), "front": Vector2(388, 140), "tail": Vector2(14, 148),
+		},
+		{
+			"cost": 20,
+			"poly": PackedVector2Array([Vector2(10, 160), Vector2(30, 110), Vector2(10, 70), Vector2(70, 84), Vector2(140, 50), Vector2(250, 50), Vector2(330, 90), Vector2(396, 140), Vector2(380, 160)]),
+			"window": PackedVector2Array([Vector2(160, 100), Vector2(176, 64), Vector2(244, 64), Vector2(286, 100)]),
+			"face": Vector2(226, 82), "roof": Vector2(195, 50), "rear": Vector2(44, 80), "front": Vector2(394, 146), "tail": Vector2(14, 140),
+		},
+		{
+			"cost": 25,
+			"poly": PackedVector2Array([Vector2(12, 160), Vector2(4, 90), Vector2(40, 112), Vector2(120, 92), Vector2(170, 70), Vector2(196, 14), Vector2(226, 66), Vector2(300, 80), Vector2(392, 128), Vector2(384, 160)]),
+			"window": PackedVector2Array([Vector2(214, 112), Vector2(222, 78), Vector2(298, 88), Vector2(336, 116)]),
+			"face": Vector2(272, 98), "roof": Vector2(262, 74), "rear": Vector2(34, 106), "front": Vector2(392, 146), "tail": Vector2(10, 145),
+		},
+		{
+			"cost": 15,
+			"poly": PackedVector2Array([Vector2(6, 160), Vector2(6, 104), Vector2(60, 92), Vector2(110, 50), Vector2(300, 50), Vector2(340, 96), Vector2(394, 106), Vector2(394, 160)]),
+			"window": PackedVector2Array([Vector2(124, 92), Vector2(144, 60), Vector2(292, 60), Vector2(320, 92)]),
+			"face": Vector2(268, 76), "roof": Vector2(205, 50), "rear": Vector2(30, 98), "front": Vector2(394, 140), "tail": Vector2(6, 148),
 		},
 	]
 

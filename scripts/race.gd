@@ -11,6 +11,8 @@ var cams: Array[Camera2D] = []
 var rects: Array[Rect2] = []
 var star_nodes: Array[StarPickup] = []
 var touches := {}
+var jump_held: Array[bool] = [false, false]
+var jump_taps: Array[int] = [0, 0]  # touch-button presses waiting to be used
 var done := false
 var zoom := 1.0
 var hud: Hud
@@ -65,6 +67,13 @@ class Hud extends Control:
 			var gas_on: bool = race.racers[i].gas
 			draw_circle(Vector2(r.position.x + 90, by), 62, Color(1, 0.3, 0.3, 0.75 if brake_on else 0.4))
 			Draw.icon(self, "back", Rect2(r.position.x + 50, by - 40, 80, 80), Color.WHITE)
+			for dir in [-1.0, 1.0]:
+				var fp: Vector2 = race.flip_spot(i, dir)
+				draw_circle(fp, 50, Color(0.45, 0.55, 1.0, 0.8 if race.racers[i].flip_dir == dir else 0.45))
+				Draw.icon(self, "flipb" if dir < 0.0 else "flipf", Rect2(fp - Vector2(34, 34), Vector2(68, 68)), Color.WHITE)
+			var jp: Vector2 = race.jump_spot(i)
+			draw_circle(jp, 56, Color(1.0, 0.8, 0.2, 0.75 if race.jump_held[i] else 0.45))
+			Draw.icon(self, "up", Rect2(jp - Vector2(36, 36), Vector2(72, 72)), Color.WHITE)
 			draw_circle(Vector2(r.end.x - 90, by), 62, Color(0.25, 0.8, 0.35, 0.75 if gas_on else 0.4))
 			Draw.icon(self, "play", Rect2(r.end.x - 130, by - 40, 80, 80), Color.WHITE)
 		if race.racers.size() == 2:
@@ -143,6 +152,17 @@ func _ready() -> void:
 	add_child(home)
 
 
+## Where player i's on-screen jump button is.
+func jump_spot(i: int) -> Vector2:
+	return Vector2(rects[i].position.x + 240.0, rects[i].end.y - 76.0)
+
+
+## Where player i's flip buttons are: back flip on the left, forward flip on the right.
+func flip_spot(i: int, dir: float) -> Vector2:
+	var x := rects[i].position.x + 90.0 if dir < 0.0 else rects[i].end.x - 90.0
+	return Vector2(x, rects[i].end.y - 212.0)
+
+
 func _cam_target(r: Racer) -> Vector2:
 	return r.position + Vector2(230.0, -110.0 if racers.size() <= 1 else -30.0) / zoom
 
@@ -160,25 +180,57 @@ func _physics_process(_delta: float) -> void:
 	for i in racers.size():
 		var gas := Game.dev_gas
 		var brake := false
+		var jump := false
+		var flip := 0.0
+		if (solo or i == 0) and Input.is_physical_key_pressed(KEY_Q):
+			flip = -1.0
+		if (solo or i == 0) and Input.is_physical_key_pressed(KEY_E):
+			flip = 1.0
+		if (solo or i == 1) and Input.is_physical_key_pressed(KEY_COMMA):
+			flip = -1.0
+		if (solo or i == 1) and Input.is_physical_key_pressed(KEY_PERIOD):
+			flip = 1.0
 		if solo or i == 0:
 			gas = gas or Input.is_physical_key_pressed(KEY_D)
 			brake = brake or Input.is_physical_key_pressed(KEY_A)
+			jump = jump or Input.is_physical_key_pressed(KEY_W)
 		if solo or i == 1:
 			gas = gas or Input.is_physical_key_pressed(KEY_RIGHT)
 			brake = brake or Input.is_physical_key_pressed(KEY_LEFT)
+			jump = jump or Input.is_physical_key_pressed(KEY_UP)
+		if solo:
+			jump = jump or Input.is_physical_key_pressed(KEY_SPACE)
 		var mine: Array = pads if solo else (pads.slice(i, i + 1))
 		for d: int in mine:
 			var lx := Input.get_joy_axis(d, JOY_AXIS_LEFT_X)
 			gas = gas or Input.is_joy_button_pressed(d, JOY_BUTTON_A) or Input.get_joy_axis(d, JOY_AXIS_TRIGGER_RIGHT) > 0.3 or lx > 0.4 or Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_RIGHT)
 			brake = brake or Input.is_joy_button_pressed(d, JOY_BUTTON_B) or Input.is_joy_button_pressed(d, JOY_BUTTON_X) or Input.get_joy_axis(d, JOY_AXIS_TRIGGER_LEFT) > 0.3 or lx < -0.4 or Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_LEFT)
+			jump = jump or Input.is_joy_button_pressed(d, JOY_BUTTON_Y) or Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_UP) or Input.get_joy_axis(d, JOY_AXIS_LEFT_Y) < -0.6
+			if Input.is_joy_button_pressed(d, JOY_BUTTON_LEFT_SHOULDER):
+				flip = -1.0
+			if Input.is_joy_button_pressed(d, JOY_BUTTON_RIGHT_SHOULDER):
+				flip = 1.0
 		for p: Vector2 in touches.values():
-			if rects[i].has_point(p):
+			if p.distance_to(jump_spot(i)) < 80.0:
+				jump = true
+			elif p.distance_to(flip_spot(i, -1.0)) < 66.0:
+				flip = -1.0
+			elif p.distance_to(flip_spot(i, 1.0)) < 66.0:
+				flip = 1.0
+			elif rects[i].has_point(p):
 				if p.x > 640.0:
 					gas = true
 				else:
 					brake = true
 		racers[i].gas = gas and not brake
 		racers[i].brake = brake
+		racers[i].flip_dir = flip
+		if (jump and not jump_held[i]) or jump_taps[i] > 0:
+			racers[i].jump()
+		jump_taps[i] = 0
+		jump_held[i] = jump
+		if Game.dev_gas:
+			_dev_check(racers[i])
 		# stars
 		var at := racers[i].position + Vector2(0, -45)
 		for s in star_nodes:
@@ -189,12 +241,34 @@ func _physics_process(_delta: float) -> void:
 				Sfx.play("star")
 
 
+## Developer check: hop now and then, and report if the car body ever sinks into the ground.
+var dev_frames := 0
+var dev_worst := 0.0
+
+func _dev_check(r: Racer) -> void:
+	dev_frames += 1
+	if dev_frames % 100 == 0:
+		r.jump()
+	r.flip_dir = [0.0, 1.0, -1.0][(dev_frames / 100) % 3] if dev_frames % 100 < 60 else 0.0
+	if dev_frames % 600 == 0:
+		print("check: x=%.0f stars=%d worst sink=%.0f" % [r.position.x, r.stars, dev_worst])
+	for corner in [Vector2(-90, -8), Vector2(90, -8), Vector2(-70, -92), Vector2(70, -92)]:
+		var p: Vector2 = r.position + corner.rotated(r.rotation)
+		var sink := p.y - track.height(p.x)
+		if sink > dev_worst + 4.0:
+			dev_worst = sink
+			print("sink %.0f px at x=%.0f rot=%.2f grounded=%s" % [sink, r.position.x, r.rotation, r.grounded])
+
+
 func _input(event: InputEvent) -> void:
 	if done:
 		return
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			touches[event.index] = event.position
+			for i in racers.size():
+				if event.position.distance_to(jump_spot(i)) < 80.0:
+					jump_taps[i] += 1
 		else:
 			touches.erase(event.index)
 	elif event is InputEventScreenDrag:

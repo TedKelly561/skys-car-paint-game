@@ -5,7 +5,7 @@ An original kids' game: design and paint your own car, then drive it through the
 ## What is in the game
 
 - **Paint studio**: finger painting on the car, three brush sizes, paint bucket, eraser, undo, rainbow paint, glitter paint and six stamps.
-- **Parts**: four car bodies, four wheel styles and four drivers. Some are bought with stars.
+- **Parts**: five car bodies (including a monster truck), four wheel styles, five animal drivers with wagging tails, and twelve add-ons that can be worn together. Some are bought with stars.
 - **Garage**: keeps every car. Each car has buttons to repaint it, give it to player 2, take a photo, or throw it away (two taps).
 - **Seven worlds**: Sunny Hills, Squishy Swamp, Dino Valley, Moon Hop, Frosty Peaks, Lava Land and Rainbow Galaxy. Ramps, mud puddles and car washes.
 - **Stars, no losing**: collect stars, do flips for bonus stars, spend stars on parts.
@@ -19,7 +19,8 @@ An original kids' game: design and paint your own car, then drive it through the
 | Menus and painting | tap and drag | left stick moves the pointer, A taps | mouse |
 | Go | right side of the screen | A, right trigger or stick right | D (or Right arrow) |
 | Brake and reverse | left side of the screen | B, X, left trigger or stick left | A (or Left arrow) |
-| Flip in the air | hold go or brake | same | same |
+| Jump | yellow arrow button | Y or stick up | W (or Up arrow), Space |
+| Back flip / forward flip | blue round-arrow buttons | left / right shoulder button | Q / E (player 2: comma / period) |
 
 With two players, player 1 uses A and D or the first controller, and player 2 uses the arrow keys or the second controller. On a touch screen each player uses their own half.
 

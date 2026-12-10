@@ -8,6 +8,8 @@ signal reached_finish
 
 const WB := 52.0  # half the distance between the wheels
 const CAR_SCALE := 0.5
+const HALF_H := 48.0  # half the car's height on screen
+const HALF_L := 86.0  # a bit under half its length
 
 var track: Track
 var visual: CarVisual
@@ -16,10 +18,12 @@ var sparkle: CPUParticles2D
 var splash: CPUParticles2D
 var gas := false
 var brake := false
+var flip_dir := 0.0  # -1 back flip, +1 forward flip, 0 none
 var speed := 0.0
 var vel := Vector2.ZERO
 var grounded := true
 var flip_acc := 0.0
+var righting := false
 var mud := 0.0
 var stars := 0
 var finished := false
@@ -78,8 +82,20 @@ func _ground_angle(x: float) -> float:
 	return atan2(track.height(x + WB) - track.height(x - WB), 2.0 * WB)
 
 
+## Hop into the air. Only works when the wheels are on the ground.
+func jump() -> void:
+	if not grounded or finished:
+		return
+	grounded = false
+	righting = false
+	flip_acc = 0.0
+	vel = Vector2.from_angle(_ground_angle(position.x)) * speed + Vector2(0, -560.0)
+	position.y -= 2.0
+	Sfx.play("jump")
+
+
 func _physics_process(delta: float) -> void:
-	var g: float = 1500.0 * track.theme.gravity
+	var g: float = 1150.0 * track.theme.gravity
 	var boost: float = track.theme.get("boost", 1.0)
 	if finished:
 		gas = false
@@ -105,6 +121,7 @@ func _physics_process(delta: float) -> void:
 			speed = 0.0  # a wall (the back of a ramp): just stop
 		elif gy > by + 6.0:
 			grounded = false
+			righting = false
 			flip_acc = 0.0
 			position = Vector2(nx, by)
 			if vel.y < -120.0:
@@ -113,25 +130,42 @@ func _physics_process(delta: float) -> void:
 			position = Vector2(nx, gy)
 			rotation = lerp_angle(rotation, _ground_angle(nx), 1.0 - exp(-18.0 * delta))
 	else:
+		# In the air the car turns around its middle, so it never dips under the ground.
+		var center := position + Vector2(0, -HALF_H).rotated(rotation)
 		vel.y += g * delta
-		position += vel * delta
-		position.x = clampf(position.x, 90.0, track.length - 90.0)
-		var turn := 0.0
-		if gas:
-			turn = -3.4
-		elif brake:
-			turn = 3.4
-		rotation += turn * delta
-		flip_acc += turn * delta
-		if absf(flip_acc) >= TAU * 0.92:
-			flip_acc = 0.0
-			flipped.emit()
-		var gy := _ground_y(position.x)
-		if position.y >= gy:
-			position.y = gy
-			grounded = true
-			var ang := _ground_angle(position.x)
-			speed = vel.dot(Vector2.from_angle(ang))
+		center += vel * delta
+		center.x = clampf(center.x, 90.0, track.length - 90.0)
+		var slope := _ground_angle(center.x)
+		if righting:
+			rotation = rotate_toward(rotation, slope, 9.0 * delta)
+		elif flip_dir != 0.0 and not finished:
+			rotation += flip_dir * 4.4 * delta
+			flip_acc += flip_dir * 4.4 * delta
+			if absf(flip_acc) >= TAU * 0.92:
+				flip_acc = 0.0
+				flipped.emit()
+		else:
+			# no flip button held: the car gently levels itself out for a soft landing
+			rotation = rotate_toward(rotation, slope, 1.8 * delta)
+		var tilt := absf(angle_difference(rotation, slope))
+		var reach := absf(cos(tilt)) * HALF_H + absf(sin(tilt)) * HALF_L
+		var gy := _ground_y(center.x)
+		if center.y + reach >= gy:
+			if tilt > 0.9:
+				# Landed on its side or roof: bounce and roll back onto the wheels.
+				center.y = gy - reach
+				vel.y = -maxf(380.0, absf(vel.y) * 0.45)
+				vel.x *= 0.85
+				righting = true
+				Sfx.play("jump")
+			else:
+				grounded = true
+				righting = false
+				rotation = slope
+				speed = vel.dot(Vector2.from_angle(slope))
+				position = Vector2(center.x, gy)
+		if not grounded:
+			position = center - Vector2(0, -HALF_H).rotated(rotation)
 	visual.spin(speed * delta / (visual.wheels[0].radius * CAR_SCALE))
 
 	# mud and car wash

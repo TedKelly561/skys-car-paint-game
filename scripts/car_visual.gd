@@ -16,7 +16,7 @@ var window: Polygon2D
 var window_line: Line2D
 var face: Face
 var wheels: Array[Wheel] = []
-var extra: Extra
+var extra_holder: Node2D
 var mud: Mud
 var mud_level := 0.0:
 	set(v):
@@ -41,8 +41,12 @@ class Extra extends Node2D:
 
 class Face extends Node2D:
 	var type := 0
+	var t := 0.0
+	func _process(delta: float) -> void:
+		t += delta
+		queue_redraw()
 	func _draw() -> void:
-		Draw.driver(self, Vector2.ZERO, 21.0, type)
+		Draw.driver(self, Vector2.ZERO, 21.0, type, sin(t * 9.0))
 
 
 class Mud extends Node2D:
@@ -63,8 +67,8 @@ func _init() -> void:
 	box = Node2D.new()
 	box.position = Vector2(-200, -200)
 	add_child(box)
-	extra = Extra.new()
-	box.add_child(extra)
+	extra_holder = Node2D.new()
+	box.add_child(extra_holder)
 	body = Polygon2D.new()
 	body.color = Color.WHITE
 	body.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
@@ -124,9 +128,13 @@ func rebuild() -> void:
 		w.radius = b.get("wheel_r", 38.0)
 		w.position = Vector2(wx[i], b.get("wheel_y", WHEEL_Y))
 		w.queue_redraw()
-	extra.type = design.extra
-	extra.position = b[Draw.EXTRA_ANCHOR[design.extra]]
-	extra.queue_redraw()
+	for old in extra_holder.get_children():
+		old.queue_free()
+	for e: int in design.extras:
+		var x := Extra.new()
+		x.type = e
+		x.position = b[Draw.EXTRA_ANCHOR[e]]
+		extra_holder.add_child(x)
 
 
 func refresh_paint() -> void:

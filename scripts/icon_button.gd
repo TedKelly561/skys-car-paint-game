@@ -72,7 +72,12 @@ func _draw() -> void:
 		sb.border_color = Color("ffe14a")
 		draw_style_box(sb, r.grow(4))
 	if cost > 0:
-		draw_rect(r.grow(-4), Color(0.1, 0.1, 0.2, 0.55))
-		var c := r.get_center()
-		Draw.star(self, c + Vector2(-size.x * 0.18, 0), size.x * 0.17)
-		draw_string(font, c + Vector2(size.x * 0.02, size.x * 0.12), str(cost), HORIZONTAL_ALIGNMENT_LEFT, -1, int(size.x * 0.34), Color.WHITE)
+		# locked: fade the picture a little and show the star price on a badge at the bottom
+		draw_rect(r.grow(-4), Color(0.1, 0.1, 0.2, 0.3))
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.1, 0.1, 0.2, 0.85)
+		sb.set_corner_radius_all(int(size.y * 0.16))
+		var badge := Rect2(size.x * 0.1, size.y * 0.62, size.x * 0.8, size.y * 0.32)
+		draw_style_box(sb, badge)
+		Draw.star(self, badge.position + Vector2(badge.size.y * 0.6, badge.size.y * 0.5), badge.size.y * 0.36)
+		draw_string(font, badge.position + Vector2(badge.size.y * 1.1, badge.size.y * 0.82), str(cost), HORIZONTAL_ALIGNMENT_LEFT, -1, int(badge.size.y * 0.85), Color.WHITE)
