@@ -1,0 +1,234 @@
+extends Node
+## Global game state: stars, unlocked parts, saved cars, catalogs and screen switching.
+
+const SAVE_PATH := "user://save.json"
+const SCREENS := {
+	"menu": "res://scripts/menu.gd",
+	"studio": "res://scripts/studio.gd",
+	"garage": "res://scripts/garage.gd",
+	"tracks": "res://scripts/track_select.gd",
+	"race": "res://scripts/race.gd",
+}
+
+var main: Node
+var start_screen := "menu"
+var cursor_enabled := true
+var dev_gas := false
+
+var stars := 0
+var unlocked := {}
+var cars: Array[CarDesign] = []
+var current := 0
+var p2_id := ""
+var players := 1
+var track_index := 0
+
+var colors: Array[Color] = [
+	Color("ff4d4d"), Color("ff8a2a"), Color("ffe14a"), Color("5fcf5a"),
+	Color("1fa87a"), Color("4ad3e8"), Color("4a7dff"), Color("a779e9"),
+	Color("ff7ab8"), Color("ffffff"), Color("9aa0ad"), Color("26262e"),
+	Color("8a5a2b"), Color("ffc9a3"),
+]
+
+var bodies: Array = []
+var wheels := [{"cost": 0}, {"cost": 0}, {"cost": 10}, {"cost": 20}]
+var drivers := [{"cost": 0}, {"cost": 0}, {"cost": 10}, {"cost": 20}]
+var stamps := ["star", "heart", "flower", "bolt", "moon", "dot"]
+
+var tracks := [
+	{
+		"name": "Sunny Hills", "kind": "day", "seed": 11, "length": 9000.0, "gravity": 1.0, "amp": 55.0, "wave": 420.0,
+		"sky_top": Color("4aa8ff"), "sky_bot": Color("c8ecff"), "hill1": Color("8fd68a"), "hill2": Color("6cc267"),
+		"ground": Color("8a5a2b"), "top": Color("5fcf5a"), "deco": ["tree", "flower", "flower", "rock"],
+		"features": ["ramp", "mud", "wash", "ramp", "ramp"],
+	},
+	{
+		"name": "Squishy Swamp", "kind": "swamp", "seed": 23, "length": 10000.0, "gravity": 1.0, "amp": 40.0, "wave": 520.0,
+		"sky_top": Color("3f6b57"), "sky_bot": Color("b9d6a0"), "hill1": Color("4f8a5c"), "hill2": Color("3a6e4a"),
+		"ground": Color("4a3a26"), "top": Color("6f9a3a"), "deco": ["reed", "reed", "swamptree", "mushroom"],
+		"features": ["mud", "ramp", "mud", "wash", "ramp", "mud", "ramp", "wash"],
+	},
+	{
+		"name": "Dino Valley", "kind": "dino", "seed": 37, "length": 11000.0, "gravity": 1.0, "amp": 75.0, "wave": 480.0,
+		"sky_top": Color("ff9a5a"), "sky_bot": Color("ffe9b0"), "hill1": Color("c98a5a"), "hill2": Color("a86a44"),
+		"ground": Color("7a4a2a"), "top": Color("9ab83a"), "deco": ["palm", "dino", "bone", "rock", "palm"],
+		"features": ["ramp", "ramp", "mud", "wash", "ramp", "mud", "ramp", "wash"],
+	},
+	{
+		"name": "Moon Hop", "kind": "space", "seed": 41, "length": 11000.0, "gravity": 0.42, "amp": 60.0, "wave": 380.0,
+		"sky_top": Color("0b0b2a"), "sky_bot": Color("2a1f5a"), "hill1": Color("5a5a78"), "hill2": Color("44445e"),
+		"ground": Color("6e6e84"), "top": Color("c4c4d6"), "deco": ["crater", "rock", "flag", "crater", "alienplant"],
+		"features": ["ramp", "ramp", "ramp", "ramp", "ramp", "ramp", "ramp"],
+	},
+	{
+		"name": "Frosty Peaks", "kind": "snow", "seed": 53, "length": 12000.0, "gravity": 1.0, "amp": 110.0, "wave": 560.0,
+		"sky_top": Color("6a9eea"), "sky_bot": Color("eaf6ff"), "hill1": Color("d6e6f5"), "hill2": Color("b4cde6"),
+		"ground": Color("8fb4d9"), "top": Color("ffffff"), "deco": ["pine", "pine", "snowman", "rock"],
+		"features": ["ramp", "ramp", "mud", "wash", "ramp", "ramp", "ramp", "ramp"],
+	},
+	{
+		"name": "Lava Land", "kind": "lava", "seed": 67, "length": 12000.0, "gravity": 1.0, "amp": 85.0, "wave": 400.0,
+		"sky_top": Color("2a0a14"), "sky_bot": Color("c8421f"), "hill1": Color("5a1f1f"), "hill2": Color("3a1414"),
+		"ground": Color("3a2a2a"), "top": Color("ff8a2a"), "deco": ["lavarock", "bone", "lavarock", "dino"],
+		"features": ["ramp", "ramp", "ramp", "mud", "wash", "ramp", "ramp", "ramp", "ramp"],
+	},
+	{
+		"name": "Rainbow Galaxy", "kind": "galaxy", "seed": 79, "length": 14000.0, "gravity": 0.6, "amp": 95.0, "wave": 440.0,
+		"sky_top": Color("14083a"), "sky_bot": Color("7a2a9a"), "hill1": Color("4a2a8a"), "hill2": Color("38206e"),
+		"ground": Color("3a2a7a"), "top": Color("ff7ab8"), "deco": ["crystal", "alienplant", "crystal", "crater"],
+		"features": ["ramp", "ramp", "ramp", "mud", "wash", "ramp", "ramp", "ramp", "ramp", "ramp", "ramp"],
+	},
+]
+
+
+func _ready() -> void:
+	_build_bodies()
+	load_game()
+
+
+func _build_bodies() -> void:
+	var dome := PackedVector2Array()
+	for i in 25:
+		var a := PI + PI * i / 24.0
+		dome.append(Vector2(200 + 186 * cos(a), 160 + 132 * sin(a)))
+	var dome_win := PackedVector2Array()
+	for i in 17:
+		var a := PI + PI * i / 16.0
+		dome_win.append(Vector2(205 + 92 * cos(a), 104 + 58 * sin(a)))
+	bodies = [
+		{
+			"cost": 0,
+			"poly": PackedVector2Array([Vector2(14, 160), Vector2(10, 118), Vector2(50, 98), Vector2(125, 90), Vector2(170, 34), Vector2(275, 30), Vector2(335, 92), Vector2(386, 106), Vector2(392, 160)]),
+			"window": PackedVector2Array([Vector2(148, 92), Vector2(182, 46), Vector2(268, 43), Vector2(310, 92)]),
+			"face": Vector2(228, 70),
+		},
+		{"cost": 0, "poly": dome, "window": dome_win, "face": Vector2(205, 80)},
+		{
+			"cost": 15,
+			"poly": PackedVector2Array([Vector2(12, 160), Vector2(12, 96), Vector2(150, 96), Vector2(150, 28), Vector2(262, 28), Vector2(302, 88), Vector2(382, 98), Vector2(390, 160)]),
+			"window": PackedVector2Array([Vector2(166, 90), Vector2(166, 44), Vector2(254, 44), Vector2(284, 90)]),
+			"face": Vector2(222, 68),
+		},
+		{
+			"cost": 25,
+			"poly": PackedVector2Array([Vector2(10, 160), Vector2(22, 118), Vector2(50, 100), Vector2(62, 72), Vector2(84, 82), Vector2(104, 46), Vector2(128, 62), Vector2(152, 24), Vector2(178, 46), Vector2(206, 14), Vector2(232, 44), Vector2(258, 26), Vector2(280, 56), Vector2(304, 50), Vector2(322, 84), Vector2(350, 92), Vector2(388, 118), Vector2(392, 160)]),
+			"window": PackedVector2Array([Vector2(168, 104), Vector2(180, 64), Vector2(264, 62), Vector2(292, 104)]),
+			"face": Vector2(230, 84),
+		},
+	]
+
+
+func goto(screen: String) -> void:
+	cursor_enabled = true
+	main.show_screen.call_deferred(SCREENS[screen])
+
+
+# ---- stars and unlocks ----
+
+func is_unlocked(kind: String, index: int) -> bool:
+	return cost_of(kind, index) == 0 or unlocked.has("%s:%d" % [kind, index])
+
+
+func cost_of(kind: String, index: int) -> int:
+	match kind:
+		"body":
+			return bodies[index].cost
+		"wheel":
+			return wheels[index].cost
+		"driver":
+			return drivers[index].cost
+	return 0
+
+
+func try_buy(kind: String, index: int) -> bool:
+	var c := cost_of(kind, index)
+	if stars < c:
+		Sfx.play("no")
+		return false
+	stars -= c
+	unlocked["%s:%d" % [kind, index]] = true
+	Sfx.play("buy")
+	save_game()
+	return true
+
+
+# ---- cars ----
+
+func car() -> CarDesign:
+	if cars.is_empty():
+		cars.append(CarDesign.new())
+		current = 0
+	current = clampi(current, 0, cars.size() - 1)
+	return cars[current]
+
+
+func new_car() -> CarDesign:
+	cars.append(CarDesign.new())
+	current = cars.size() - 1
+	return cars[current]
+
+
+func p2_car() -> CarDesign:
+	for c in cars:
+		if c.id == p2_id:
+			return c
+	return CarDesign.make_default(Color("ff8a2a"), 1)
+
+
+func delete_car(index: int) -> void:
+	var c := cars[index]
+	if FileAccess.file_exists(c.paint_path()):
+		DirAccess.remove_absolute(c.paint_path())
+	cars.remove_at(index)
+	if current >= index and current > 0:
+		current -= 1
+	save_game()
+
+
+# ---- saving ----
+
+func save_game() -> void:
+	var list := []
+	for c in cars:
+		list.append(c.to_dict())
+	var data := {"stars": stars, "unlocked": unlocked.keys(), "cars": list, "current": current, "p2": p2_id}
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(data))
+
+
+func load_game() -> void:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	if not parsed is Dictionary:
+		return
+	stars = int(parsed.get("stars", 0))
+	for k in parsed.get("unlocked", []):
+		unlocked[str(k)] = true
+	for d in parsed.get("cars", []):
+		if d is Dictionary:
+			cars.append(CarDesign.from_dict(d))
+	current = int(parsed.get("current", 0))
+	p2_id = str(parsed.get("p2", ""))
+
+
+# ---- small shared UI bits ----
+
+func star_counter() -> Control:
+	var c := StarCounter.new()
+	c.size = Vector2(190, 70)
+	return c
+
+
+class StarCounter extends Control:
+	func _process(_d: float) -> void:
+		queue_redraw()
+
+	func _draw() -> void:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0, 0, 0, 0.35)
+		sb.set_corner_radius_all(35)
+		draw_style_box(sb, Rect2(Vector2.ZERO, size))
+		Draw.star(self, Vector2(40, 35), 24)
+		draw_string(ThemeDB.fallback_font, Vector2(78, 50), str(Game.stars), HORIZONTAL_ALIGNMENT_LEFT, -1, 42, Color.WHITE)

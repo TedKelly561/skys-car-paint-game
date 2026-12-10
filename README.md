@@ -1,0 +1,36 @@
+# Sky's Paint & Race
+
+An original kids' game: design and paint your own car, then drive it through themed worlds. Made with Godot 4.3. All art and sound are made from code, so there are no asset files.
+
+## What is in the game
+
+- **Paint studio**: finger painting on the car, three brush sizes, paint bucket, eraser, undo, rainbow paint, glitter paint and six stamps.
+- **Parts**: four car bodies, four wheel styles and four drivers. Some are bought with stars.
+- **Garage**: keeps every car. Each car has buttons to repaint it, give it to player 2, take a photo, or throw it away (two taps).
+- **Seven worlds**: Sunny Hills, Squishy Swamp, Dino Valley, Moon Hop, Frosty Peaks, Lava Land and Rainbow Galaxy. Ramps, mud puddles and car washes.
+- **Stars, no losing**: collect stars, do flips for bonus stars, spend stars on parts.
+- **Two players**: split screen, player 1 on top.
+
+## Controls
+
+| | Touch | Controller | Keyboard |
+|---|---|---|---|
+| Menus and painting | tap and drag | left stick moves the pointer, A taps | mouse |
+| Go | right side of the screen | A, right trigger or stick right | D (or Right arrow) |
+| Brake and reverse | left side of the screen | B, X, left trigger or stick left | A (or Left arrow) |
+| Flip in the air | hold go or brake | same | same |
+
+With two players, player 1 uses A and D or the first controller, and player 2 uses the arrow keys or the second controller. On a touch screen each player uses their own half.
+
+## Running it
+
+Open the folder in Godot 4.3 or newer and press Play. To make builds, use Project > Export (Linux for the Steam Deck, Web for tablets).
+
+## Code map
+
+- `scripts/game.gd`: saved data, star shop, lists of colors, parts and worlds.
+- `scripts/studio.gd`: the paint studio.
+- `scripts/car_visual.gd`, `scripts/car_design.gd`: how a car is drawn and saved.
+- `scripts/track.gd`, `scripts/racer.gd`, `scripts/race.gd`, `scripts/backdrop.gd`: the tracks and driving.
+- `scripts/garage.gd`, `scripts/menu.gd`, `scripts/track_select.gd`: the other screens.
+- `scripts/cursor.gd`: the controller pointer. `scripts/sfx.gd`: sound effects.

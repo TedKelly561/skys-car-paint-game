@@ -1,0 +1,74 @@
+class_name CarDesign
+extends RefCounted
+## One saved car: its parts and its paint job.
+
+const PAINT_W := 800
+const PAINT_H := 400
+
+var id := ""
+var body := 0
+var wheel := 0
+var driver := 0
+var rainbow := false
+var glitter := false
+var paint: Image
+
+
+func _init() -> void:
+	id = "%d_%04d" % [int(Time.get_unix_time_from_system()), randi() % 10000]
+	paint = Image.create(PAINT_W, PAINT_H, false, Image.FORMAT_RGBA8)
+	paint.fill(Color.WHITE)
+
+
+static func make_default(col: Color, body_index: int) -> CarDesign:
+	var d := CarDesign.new()
+	d.body = body_index
+	d.paint.fill(col)
+	for i in 40:
+		var p := Vector2i(randi() % PAINT_W, randi() % PAINT_H)
+		d.paint.fill_rect(Rect2i(p, Vector2i(26, 26)), col.lightened(0.5))
+	return d
+
+
+func to_dict() -> Dictionary:
+	return {"id": id, "body": body, "wheel": wheel, "driver": driver, "rainbow": rainbow, "glitter": glitter}
+
+
+static func from_dict(d: Dictionary) -> CarDesign:
+	var c := CarDesign.new()
+	c.id = str(d.get("id", c.id))
+	c.body = int(d.get("body", 0))
+	c.wheel = int(d.get("wheel", 0))
+	c.driver = int(d.get("driver", 0))
+	c.rainbow = bool(d.get("rainbow", false))
+	c.glitter = bool(d.get("glitter", false))
+	var path := c.paint_path()
+	if FileAccess.file_exists(path):
+		var img := Image.load_from_file(path)
+		if img and img.get_width() == PAINT_W and img.get_height() == PAINT_H:
+			img.convert(Image.FORMAT_RGBA8)
+			c.paint = img
+	return c
+
+
+func paint_path() -> String:
+	return "user://cars/%s.png" % id
+
+
+func save_paint() -> void:
+	DirAccess.make_dir_recursive_absolute("user://cars")
+	paint.save_png(paint_path())
+
+
+## A few colors from the paint job, used for the trail behind the car.
+func trail_colors() -> Array[Color]:
+	var out: Array[Color] = []
+	if rainbow:
+		for i in 6:
+			out.append(Color.from_hsv(i / 6.0, 0.75, 1.0))
+		return out
+	for p in [Vector2i(200, 250), Vector2i(400, 200), Vector2i(600, 250), Vector2i(400, 300), Vector2i(300, 150)]:
+		var c := paint.get_pixelv(p)
+		c.a = 1.0
+		out.append(c)
+	return out

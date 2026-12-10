@@ -1,0 +1,82 @@
+extends Control
+## Pick a world and one or two players.
+
+var p_buttons: Array[IconButton] = []
+
+
+func _ready() -> void:
+	size = Vector2(1280, 800)
+	var back := IconButton.make(Vector2(90, 90), Color("ff8a2a"), "back")
+	back.position = Vector2(20, 20)
+	back.pressed.connect(func() -> void: Game.goto("menu"))
+	add_child(back)
+
+	for i in 2:
+		var b := IconButton.make(Vector2(150, 90), Color("4a7dff"), "p1" if i == 0 else "p2")
+		b.position = Vector2(480 + i * 170, 20)
+		var n := i + 1
+		b.pressed.connect(func() -> void:
+			Game.players = n
+			_refresh())
+		add_child(b)
+		p_buttons.append(b)
+
+	var counter := Game.star_counter()
+	counter.position = Vector2(1070, 30)
+	add_child(counter)
+
+	for i in Game.tracks.size():
+		var t: Dictionary = Game.tracks[i]
+		var b := IconButton.make(Vector2(280, 290), t.sky_bot)
+		var row := 0 if i < 4 else 1
+		var col := i if i < 4 else i - 4
+		var x0 := 50.0 if row == 0 else 200.0
+		b.position = Vector2(x0 + col * 300, 140 + row * 320)
+		var idx := i
+		b.draw_fn = func(ci: CanvasItem, r: Rect2) -> void: _draw_card(ci, r, idx)
+		b.pressed.connect(func() -> void:
+			Game.track_index = idx
+			Game.goto("race"))
+		add_child(b)
+	_refresh()
+
+
+func _refresh() -> void:
+	for i in 2:
+		p_buttons[i].selected = Game.players == i + 1
+
+
+func _draw() -> void:
+	draw_rect(Rect2(0, 0, 1280, 800), Color("2a3a6a"))
+
+
+func _draw_card(ci: CanvasItem, r: Rect2, idx: int) -> void:
+	var t: Dictionary = Game.tracks[idx]
+	var inner := r.grow(-10)
+	ci.draw_polygon(
+		PackedVector2Array([inner.position, inner.position + Vector2(inner.size.x, 0), inner.end, inner.position + Vector2(0, inner.size.y)]),
+		PackedColorArray([t.sky_top, t.sky_top, t.sky_bot, t.sky_bot]))
+	if t.kind in ["space", "galaxy"]:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = idx
+		for i in 30:
+			ci.draw_circle(inner.position + Vector2(rng.randf() * inner.size.x, rng.randf() * 130), rng.randf_range(1, 3), Color.WHITE)
+	else:
+		ci.draw_circle(inner.position + Vector2(200, 55), 28, Color("ffe9a0"))
+	var hill := PackedVector2Array()
+	var ground := PackedVector2Array()
+	for i in 14:
+		var x := inner.position.x + inner.size.x * i / 13.0
+		hill.append(Vector2(x, inner.position.y + 130 + sin(i * 0.9 + idx) * 22))
+		ground.append(Vector2(x, inner.position.y + 172 + sin(i * 0.6 + idx * 2.0) * 14))
+	for arr in [hill, ground]:
+		arr.append(inner.end)
+		arr.append(inner.position + Vector2(0, inner.size.y))
+	ci.draw_colored_polygon(hill, t.hill1)
+	ci.draw_colored_polygon(ground, t.ground)
+	ci.draw_polyline(ground.slice(0, 14), t.top, 10.0)
+	var font := ThemeDB.fallback_font
+	ci.draw_circle(inner.position + Vector2(36, 36), 28, Color("26262e"))
+	ci.draw_string(font, inner.position + Vector2(8, 50), str(idx + 1), HORIZONTAL_ALIGNMENT_CENTER, 56, 38, Color.WHITE)
+	ci.draw_string_outline(font, Vector2(inner.position.x, inner.end.y - 18), t.name, HORIZONTAL_ALIGNMENT_CENTER, inner.size.x, 30, 8, Color("26262e"))
+	ci.draw_string(font, Vector2(inner.position.x, inner.end.y - 18), t.name, HORIZONTAL_ALIGNMENT_CENTER, inner.size.x, 30, Color.WHITE)

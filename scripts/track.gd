@@ -1,0 +1,270 @@
+class_name Track
+extends Node2D
+## A side-scrolling track built from a recipe: rolling hills plus ramps,
+## mud puddles and car washes. The ground is a simple height line, so the
+## car can never get stuck or fall through.
+
+const DX := 20.0
+const BASE_Y := 520.0
+const RAMP_LEN := 340.0
+const MUD_LEN := 380.0
+
+var theme: Dictionary
+var heights := PackedFloat32Array()
+var length := 0.0
+var finish_x := 0.0
+var star_points: Array[Vector2] = []
+var ramps: Array[float] = []
+var muds: Array[float] = []
+var washes: Array[float] = []
+var t := 0.0
+
+
+func build(recipe: Dictionary) -> void:
+	theme = recipe
+	length = recipe.length
+	finish_x = length - 500.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = recipe.seed
+	var n := int(length / DX) + 1
+	heights.resize(n)
+	var p1 := rng.randf() * TAU
+	var p2 := rng.randf() * TAU
+	for i in n:
+		var x := i * DX
+		var fade := smoothstep(500.0, 1100.0, x) * (1.0 - smoothstep(length - 1300.0, length - 700.0, x))
+		var y: float = sin(x / recipe.wave + p1) * recipe.amp + sin(x / (recipe.wave * 0.37) + p2) * recipe.amp * 0.3
+		heights[i] = BASE_Y - y * fade
+	var feats: Array = recipe.features
+	var spacing := (length - 3000.0) / feats.size()
+	for k in feats.size():
+		var x0 := snappedf(1500.0 + k * spacing, DX)
+		match feats[k]:
+			"ramp":
+				ramps.append(x0)
+				var h := 120.0
+				for i in range(roundi(x0 / DX), roundi((x0 + RAMP_LEN) / DX) + 1):
+					var u := clampf((i * DX - x0) / RAMP_LEN, 0.0, 1.0)
+					heights[i] -= h * pow(u, 1.7)
+			"mud":
+				muds.append(x0)
+			"wash":
+				washes.append(x0)
+	# stars along the ground, and arcs of stars after each ramp
+	var x := 700.0
+	while x < finish_x - 200.0:
+		if not _near(ramps, x, -40.0, RAMP_LEN + 420.0):
+			star_points.append(Vector2(x, height(x) - 75.0))
+		x += 260.0
+	for r in ramps:
+		var top := height(r + RAMP_LEN - 5.0)
+		for j in 3:
+			star_points.append(Vector2(r + RAMP_LEN + 90.0 + j * 120.0, top - 130.0 - sin((j + 0.5) / 3.0 * PI) * 70.0))
+	for w in washes:
+		_add_wash_drops(w)
+	queue_redraw()
+
+
+func _near(list: Array[float], x: float, before: float, after: float) -> bool:
+	for v in list:
+		if x > v + before and x < v + after:
+			return true
+	return false
+
+
+func height(x: float) -> float:
+	var f := clampf(x / DX, 0.0, heights.size() - 1.001)
+	var i := int(f)
+	return lerpf(heights[i], heights[i + 1], f - i)
+
+
+func in_mud(x: float) -> bool:
+	return _near(muds, x, 0.0, MUD_LEN)
+
+
+func in_wash(x: float) -> bool:
+	return _near(washes, x, -60.0, 60.0)
+
+
+func _add_wash_drops(x: float) -> void:
+	var p := CPUParticles2D.new()
+	p.position = Vector2(x, height(x) - 215.0)
+	p.amount = 60
+	p.lifetime = 0.55
+	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	p.emission_rect_extents = Vector2(70, 4)
+	p.direction = Vector2(0, 1)
+	p.spread = 4.0
+	p.gravity = Vector2(0, 900)
+	p.initial_velocity_min = 80.0
+	p.initial_velocity_max = 140.0
+	p.scale_amount_min = 3.0
+	p.scale_amount_max = 6.0
+	p.color = Color("8fd8ff")
+	add_child(p)
+
+
+func _process(delta: float) -> void:
+	t += delta
+
+
+func _draw() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = theme.seed + 1
+	# decorations behind the ground line
+	var x := 150.0
+	var deco: Array = theme.deco
+	while x < length - 100.0:
+		var kind: String = deco[rng.randi() % deco.size()]
+		var s := rng.randf_range(0.8, 1.3)
+		if not _near(ramps, x, -60.0, RAMP_LEN + 80.0) and not _near(washes, x, -150.0, 150.0) and absf(x - finish_x) > 200.0:
+			_deco(kind, Vector2(x, height(x) + 6.0), s, rng)
+		x += rng.randf_range(170.0, 380.0)
+	# ground
+	var n := heights.size()
+	var chunk := 8
+	var i := 0
+	while i < n - 1:
+		var j := mini(i + chunk, n - 1)
+		var pts := PackedVector2Array()
+		for k in range(i, j + 1):
+			pts.append(Vector2(k * DX, heights[k]))
+		pts.append(Vector2(j * DX, BASE_Y + 1400.0))
+		pts.append(Vector2(i * DX, BASE_Y + 1400.0))
+		draw_colored_polygon(pts, theme.ground)
+		i = j
+	# keep the ground going past both ends so the camera never sees a gap
+	draw_rect(Rect2(-3000.0, heights[0], 3000.0, 2000.0), theme.ground)
+	draw_rect(Rect2(length - DX, heights[n - 1], 3000.0, 2000.0), theme.ground)
+	draw_line(Vector2(-3000.0, heights[0]), Vector2(0.0, heights[0]), theme.top, 18.0)
+	draw_line(Vector2(length - DX, heights[n - 1]), Vector2(length + 3000.0, heights[n - 1]), theme.top, 18.0)
+	var dark: Color = theme.ground.darkened(0.18)
+	for k in 500:
+		var px := rng.randf() * length
+		draw_circle(Vector2(px, height(px) + rng.randf_range(40.0, 600.0)), rng.randf_range(5.0, 16.0), dark)
+	var top := PackedVector2Array()
+	for k in n:
+		top.append(Vector2(k * DX, heights[k]))
+	draw_polyline(top, theme.top, 18.0)
+	draw_polyline(top, theme.top.darkened(0.25), 4.0)
+	# mud puddles
+	for m in muds:
+		var mp := PackedVector2Array()
+		var mx := m
+		while mx <= m + MUD_LEN:
+			mp.append(Vector2(mx, height(mx) + 2.0))
+			mx += DX
+		draw_polyline(mp, Color("6b4423"), 26.0)
+		draw_polyline(mp, Color("8a5a30"), 8.0)
+		for b in 6:
+			var bx := m + 30.0 + b * 62.0
+			Draw.ellipse(self, Vector2(bx, height(bx) - 6.0), 16.0, 7.0, Color("6b4423"))
+	# car washes
+	for w in washes:
+		var gy := height(w)
+		for sx in [-80.0, 80.0]:
+			draw_rect(Rect2(w + sx - 9.0, gy - 230.0, 18.0, 236.0), Color("4a7dff"))
+		draw_rect(Rect2(w - 100.0, gy - 250.0, 200.0, 34.0), Color("ff5fa2"))
+		for b in 5:
+			draw_circle(Vector2(w - 70.0 + b * 35.0, gy - 233.0), 11.0, Color("d8f3ff"))
+	# start and finish
+	_checkered(Vector2(260.0, height(260.0)))
+	_checkered(Vector2(finish_x, height(finish_x)))
+	var fy := height(finish_x)
+	draw_rect(Rect2(finish_x - 8.0, fy - 300.0, 16.0, 300.0), Color("26262e"))
+	draw_rect(Rect2(finish_x + 8.0, fy - 300.0, 120.0, 80.0), Color.WHITE)
+	for iy in 4:
+		for ix in 6:
+			if (ix + iy) % 2 == 0:
+				draw_rect(Rect2(finish_x + 8.0 + ix * 20.0, fy - 300.0 + iy * 20.0, 20.0, 20.0), Color("26262e"))
+
+
+func _checkered(p: Vector2) -> void:
+	for k in 8:
+		draw_rect(Rect2(p.x - 20.0 + (k % 2) * 20.0, p.y - 9.0 + (k / 2) * 5.0, 20.0, 5.0), Color.WHITE if (k / 2 + k) % 2 == 0 else Color("26262e"))
+
+
+func _deco(kind: String, p: Vector2, s: float, rng: RandomNumberGenerator) -> void:
+	match kind:
+		"tree":
+			draw_rect(Rect2(p.x - 9 * s, p.y - 90 * s, 18 * s, 90 * s), Color("7a4a22"))
+			for o in [Vector2(-34, -110), Vector2(34, -110), Vector2(0, -150)]:
+				draw_circle(p + o * s, 46 * s, Color("3f9a44"))
+			draw_circle(p + Vector2(0, -115) * s, 40 * s, Color("55b85a"))
+		"flower":
+			draw_line(p, p + Vector2(0, -34) * s, Color("2f8a3a"), 4.0)
+			var fc: Color = [Color("ff7ab8"), Color("ffe14a"), Color("ffffff"), Color("a779e9")][rng.randi() % 4]
+			for a in 5:
+				draw_circle(p + Vector2(0, -38) * s + Vector2.from_angle(a * TAU / 5.0) * 9.0 * s, 7.0 * s, fc)
+			draw_circle(p + Vector2(0, -38) * s, 5.0 * s, Color("ff8a2a"))
+		"rock":
+			draw_colored_polygon(PackedVector2Array([p + Vector2(-34, 0) * s, p + Vector2(-22, -26) * s, p + Vector2(6, -36) * s, p + Vector2(32, -18) * s, p + Vector2(38, 0) * s]), theme.hill2.darkened(0.2))
+		"reed":
+			for k in 3:
+				var b := p + Vector2((k - 1) * 14, 0) * s
+				var h := (70 + k * 16) * s
+				draw_line(b, b + Vector2(0, -h), Color("5a7a2a"), 4.0)
+				Draw.ellipse(self, b + Vector2(0, -h), 6 * s, 16 * s, Color("5a3a1a"))
+		"swamptree":
+			draw_colored_polygon(PackedVector2Array([p + Vector2(-26, 0) * s, p + Vector2(-10, -150) * s, p + Vector2(10, -150) * s, p + Vector2(26, 0) * s]), Color("4a3a2a"))
+			for o in [Vector2(-50, -150), Vector2(50, -150), Vector2(0, -185)]:
+				Draw.ellipse(self, p + o * s, 62 * s, 36 * s, Color("3a6e3a"))
+			for k in 5:
+				var v := p + Vector2(-80 + k * 40, -140) * s
+				draw_line(v, v + Vector2(0, 50 + (k % 2) * 30) * s, Color("5a8a3a"), 3.0)
+		"mushroom":
+			draw_rect(Rect2(p.x - 7 * s, p.y - 28 * s, 14 * s, 28 * s), Color("f5ead0"))
+			draw_circle(p + Vector2(0, -30) * s, 24 * s, Color("d94a4a"))
+			for o in [Vector2(-10, -38), Vector2(8, -42), Vector2(0, -28)]:
+				draw_circle(p + o * s, 4 * s, Color.WHITE)
+		"palm":
+			var top := p + Vector2(18, -150) * s
+			draw_polyline(PackedVector2Array([p, p + Vector2(4, -60) * s, top]), Color("8a6a3a"), 14.0 * s)
+			for a in 6:
+				var d := Vector2.from_angle(-PI * 0.5 + (a - 2.5) * 0.62)
+				var side := d.orthogonal() * 11.0 * s
+				draw_colored_polygon(PackedVector2Array([top - side, top + d * 95.0 * s + Vector2(0, 24) * s, top + side]), Color("3f9a44"))
+		"dino":
+			var c: Color = theme.hill2.darkened(0.25)
+			Draw.ellipse(self, p + Vector2(0, -60) * s, 60 * s, 36 * s, c)
+			draw_colored_polygon(PackedVector2Array([p + Vector2(30, -70) * s, p + Vector2(62, -170) * s, p + Vector2(84, -166) * s, p + Vector2(56, -50) * s]), c)
+			Draw.ellipse(self, p + Vector2(86, -172) * s, 26 * s, 15 * s, c)
+			draw_colored_polygon(PackedVector2Array([p + Vector2(-40, -80) * s, p + Vector2(-130, -30) * s, p + Vector2(-40, -44) * s]), c)
+			for lx in [-28.0, 22.0]:
+				draw_rect(Rect2(p.x + lx * s, p.y - 40 * s, 16 * s, 40 * s), c)
+		"bone":
+			draw_line(p + Vector2(-24, -10) * s, p + Vector2(24, -18) * s, Color("f5ead0"), 8.0 * s)
+			for o in [Vector2(-26, -15), Vector2(-24, -5), Vector2(26, -23), Vector2(24, -13)]:
+				draw_circle(p + o * s, 7 * s, Color("f5ead0"))
+		"crater":
+			Draw.ellipse(self, p + Vector2(0, 2), 50 * s, 12 * s, theme.ground.darkened(0.3))
+			Draw.ellipse(self, p + Vector2(0, 5), 38 * s, 7 * s, theme.ground.darkened(0.5))
+		"flag":
+			draw_line(p, p + Vector2(0, -90) * s, Color.WHITE, 4.0)
+			draw_colored_polygon(PackedVector2Array([p + Vector2(0, -90) * s, p + Vector2(44, -76) * s, p + Vector2(0, -62) * s]), Color("ff5fa2"))
+		"alienplant":
+			draw_polyline(PackedVector2Array([p, p + Vector2(-10, -40) * s, p + Vector2(8, -80) * s]), Color("3fd8b8"), 6.0)
+			draw_circle(p + Vector2(8, -86) * s, 16 * s, Color("ffe14a"))
+			draw_circle(p + Vector2(8, -86) * s, 8 * s, Color("ff5fa2"))
+		"pine":
+			draw_rect(Rect2(p.x - 8 * s, p.y - 30 * s, 16 * s, 30 * s), Color("6a4a2a"))
+			for k in 3:
+				var by := p.y - (30 + k * 42) * s
+				var w := (60 - k * 14) * s
+				draw_colored_polygon(PackedVector2Array([Vector2(p.x - w, by), Vector2(p.x, by - 64 * s), Vector2(p.x + w, by)]), Color("2f7a5a"))
+				draw_colored_polygon(PackedVector2Array([Vector2(p.x - w * 0.45, by - 34 * s), Vector2(p.x, by - 64 * s), Vector2(p.x + w * 0.45, by - 34 * s)]), Color.WHITE)
+		"snowman":
+			draw_circle(p + Vector2(0, -24) * s, 26 * s, Color.WHITE)
+			draw_circle(p + Vector2(0, -62) * s, 19 * s, Color.WHITE)
+			draw_circle(p + Vector2(-6, -66) * s, 3 * s, Color("26262e"))
+			draw_circle(p + Vector2(7, -66) * s, 3 * s, Color("26262e"))
+			draw_colored_polygon(PackedVector2Array([p + Vector2(0, -60) * s, p + Vector2(20, -56) * s, p + Vector2(0, -54) * s]), Color("ff8a2a"))
+		"lavarock":
+			draw_colored_polygon(PackedVector2Array([p + Vector2(-40, 0) * s, p + Vector2(-20, -50) * s, p + Vector2(10, -70) * s, p + Vector2(40, -30) * s, p + Vector2(48, 0) * s]), Color("2a1a1a"))
+			draw_polyline(PackedVector2Array([p + Vector2(4, -64) * s, p + Vector2(-4, -36) * s, p + Vector2(10, -16) * s, p + Vector2(2, 0) * s]), Color("ff8a2a"), 5.0)
+		"crystal":
+			var cc: Color = [Color("4ad3e8"), Color("ff7ab8"), Color("ffe14a"), Color("8fff9a")][rng.randi() % 4]
+			for k in 3:
+				var b := p + Vector2((k - 1) * 22, 0) * s
+				var h := (50 + ((k + 1) % 2) * 40) * s
+				draw_colored_polygon(PackedVector2Array([b + Vector2(-12 * s, 0), b + Vector2(-6 * s, -h), b + Vector2(8 * s, -h * 0.9), b + Vector2(14 * s, 0)]), cc.darkened(k * 0.12))
