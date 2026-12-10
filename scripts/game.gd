@@ -103,9 +103,9 @@ func _build_bodies() -> void:
 	bodies = [
 		{
 			"cost": 0,
-			"poly": PackedVector2Array([Vector2(14, 160), Vector2(10, 118), Vector2(50, 98), Vector2(125, 90), Vector2(170, 34), Vector2(275, 30), Vector2(335, 92), Vector2(386, 106), Vector2(392, 160)]),
-			"window": PackedVector2Array([Vector2(148, 92), Vector2(182, 46), Vector2(268, 43), Vector2(310, 92)]),
-			"face": Vector2(228, 70),
+			"poly": PackedVector2Array([Vector2(8, 160), Vector2(14, 106), Vector2(65, 92), Vector2(125, 30), Vector2(230, 34), Vector2(275, 90), Vector2(350, 98), Vector2(390, 118), Vector2(386, 160)]),
+			"window": PackedVector2Array([Vector2(90, 92), Vector2(132, 43), Vector2(218, 46), Vector2(252, 92)]),
+			"face": Vector2(172, 70),
 		},
 		{"cost": 0, "poly": dome, "window": dome_win, "face": Vector2(205, 80)},
 		{
