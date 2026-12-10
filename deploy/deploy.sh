@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 NS=2ba4a9253a13427da9e864981384d80a
-rm -rf public && mkdir public && cp ../build/web/* public/
+rm -rf public && mkdir public && cp ../build/web/* public/ && cp static/* public/
 # The engine file is over Cloudflare's 25 MB limit, so store it brotli-compressed.
 node -e "const z=require('zlib'),fs=require('fs');fs.writeFileSync('public/index.wasm',z.brotliCompressSync(fs.readFileSync('public/index.wasm'),{params:{[z.constants.BROTLI_PARAM_QUALITY]:9}}))"
 for f in public/*; do

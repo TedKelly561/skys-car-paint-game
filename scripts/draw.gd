@@ -2,6 +2,44 @@ class_name Draw
 ## Shared drawing helpers. All art in the game is drawn from code.
 
 
+const EXTRA_ANCHOR := ["roof", "rear", "roof", "rear", "tail", "front", "roof"]
+
+
+## Attachments: 1 spoiler, 2 roof lights, 3 flag, 4 rocket, 5 plow, 6 horns.
+static func extra(ci: CanvasItem, type: int, p: Vector2) -> void:
+	var dark := Color("26262e")
+	match type:
+		1:
+			for x in [-14.0, 14.0]:
+				ci.draw_line(p + Vector2(x, 6), p + Vector2(x - 6, -34), dark, 7.0)
+			ci.draw_rect(Rect2(p + Vector2(-46, -50), Vector2(76, 18)), dark)
+			ci.draw_rect(Rect2(p + Vector2(-42, -46), Vector2(68, 10)), Color("ff4d4d"))
+		2:
+			ci.draw_rect(Rect2(p + Vector2(-50, -16), Vector2(100, 20)), dark)
+			for i in 4:
+				ci.draw_circle(p + Vector2(-36 + i * 24, -18), 11.0, dark)
+				ci.draw_circle(p + Vector2(-36 + i * 24, -18), 7.5, Color("ffe14a"))
+		3:
+			ci.draw_line(p + Vector2(0, 6), p + Vector2(-8, -96), dark, 6.0)
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-8, -98), p + Vector2(-78, -80), p + Vector2(-5, -58)]), dark)
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-13, -91), p + Vector2(-62, -79), p + Vector2(-11, -65)]), Color("ff5fa2"))
+		4:
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-40, -22), p + Vector2(-96, -6), p + Vector2(-62, -8), p + Vector2(-110, 6), p + Vector2(-62, 6), p + Vector2(-90, 22), p + Vector2(-40, 12)]), Color("ff8a2a"))
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-40, -12), p + Vector2(-74, -2), p + Vector2(-40, 8)]), Color("ffe14a"))
+			ci.draw_rect(Rect2(p + Vector2(-46, -24), Vector2(70, 40)), dark)
+			ci.draw_rect(Rect2(p + Vector2(-41, -19), Vector2(60, 30)), Color("b8bdc9"))
+			ci.draw_rect(Rect2(p + Vector2(-20, -19), Vector2(10, 30)), Color("ff4d4d"))
+		5:
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-14, -40), p + Vector2(22, -44), p + Vector2(56, 22), p + Vector2(-14, 22)]), dark)
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-8, -34), p + Vector2(18, -37), p + Vector2(46, 16), p + Vector2(-8, 16)]), Color("ffc02a"))
+			for i in 3:
+				ci.draw_line(p + Vector2(-4 + i * 12, -30 + i * 4), p + Vector2(8 + i * 14, 12), dark, 4.0)
+		6:
+			for sx in [-1.0, 1.0]:
+				ci.draw_colored_polygon(PackedVector2Array([p + Vector2(sx * 12, 8), p + Vector2(sx * 52, 4), p + Vector2(sx * 64, -44), p + Vector2(sx * 34, -12)]), dark)
+				ci.draw_colored_polygon(PackedVector2Array([p + Vector2(sx * 20, 3), p + Vector2(sx * 48, 0), p + Vector2(sx * 59, -32), p + Vector2(sx * 37, -7)]), Color("fff4d6"))
+
+
 static func ellipse_pts(c: Vector2, rx: float, ry: float, n := 24) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	for i in n:

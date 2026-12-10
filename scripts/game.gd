@@ -38,6 +38,7 @@ var colors: Array[Color] = [
 var bodies: Array = []
 var wheels := [{"cost": 0}, {"cost": 0}, {"cost": 10}, {"cost": 20}]
 var drivers := [{"cost": 0}, {"cost": 0}, {"cost": 10}, {"cost": 20}]
+var extras := [{"cost": 0}, {"cost": 0}, {"cost": 5}, {"cost": 5}, {"cost": 10}, {"cost": 10}, {"cost": 15}]
 var stamps := ["star", "heart", "flower", "bolt", "moon", "dot"]
 
 var tracks := [
@@ -105,20 +106,26 @@ func _build_bodies() -> void:
 			"cost": 0,
 			"poly": PackedVector2Array([Vector2(8, 160), Vector2(14, 106), Vector2(65, 92), Vector2(125, 30), Vector2(230, 34), Vector2(275, 90), Vector2(350, 98), Vector2(390, 118), Vector2(386, 160)]),
 			"window": PackedVector2Array([Vector2(90, 92), Vector2(132, 43), Vector2(218, 46), Vector2(252, 92)]),
-			"face": Vector2(172, 70),
+			"face": Vector2(172, 70), "roof": Vector2(178, 30), "rear": Vector2(40, 96), "front": Vector2(392, 140), "tail": Vector2(10, 148),
 		},
-		{"cost": 0, "poly": dome, "window": dome_win, "face": Vector2(205, 80)},
+		{"cost": 0, "poly": dome, "window": dome_win, "face": Vector2(205, 80), "roof": Vector2(200, 28), "rear": Vector2(44, 104), "front": Vector2(386, 142), "tail": Vector2(14, 148)},
 		{
 			"cost": 15,
 			"poly": PackedVector2Array([Vector2(12, 160), Vector2(12, 96), Vector2(150, 96), Vector2(150, 28), Vector2(262, 28), Vector2(302, 88), Vector2(382, 98), Vector2(390, 160)]),
 			"window": PackedVector2Array([Vector2(166, 90), Vector2(166, 44), Vector2(254, 44), Vector2(284, 90)]),
-			"face": Vector2(222, 68),
+			"face": Vector2(222, 68), "roof": Vector2(206, 28), "rear": Vector2(34, 96), "front": Vector2(390, 140), "tail": Vector2(12, 148),
 		},
 		{
 			"cost": 25,
 			"poly": PackedVector2Array([Vector2(10, 160), Vector2(22, 118), Vector2(50, 100), Vector2(62, 72), Vector2(84, 82), Vector2(104, 46), Vector2(128, 62), Vector2(152, 24), Vector2(178, 46), Vector2(206, 14), Vector2(232, 44), Vector2(258, 26), Vector2(280, 56), Vector2(304, 50), Vector2(322, 84), Vector2(350, 92), Vector2(388, 118), Vector2(392, 160)]),
 			"window": PackedVector2Array([Vector2(168, 104), Vector2(180, 64), Vector2(264, 62), Vector2(292, 104)]),
-			"face": Vector2(230, 84),
+			"face": Vector2(230, 84), "roof": Vector2(206, 16), "rear": Vector2(34, 112), "front": Vector2(392, 142), "tail": Vector2(10, 148),
+		},
+		{  # monster truck: tall body on giant wheels
+			"cost": 20, "wheel_r": 60.0, "wheel_y": 140.0, "wheel_x": [84.0, 316.0],
+			"poly": PackedVector2Array([Vector2(26, 120), Vector2(26, 60), Vector2(148, 60), Vector2(160, 4), Vector2(274, 4), Vector2(306, 58), Vector2(374, 66), Vector2(378, 120)]),
+			"window": PackedVector2Array([Vector2(172, 56), Vector2(180, 14), Vector2(266, 14), Vector2(292, 56)]),
+			"face": Vector2(228, 38), "roof": Vector2(217, 4), "rear": Vector2(44, 60), "front": Vector2(378, 100), "tail": Vector2(26, 108),
 		},
 	]
 
@@ -162,6 +169,8 @@ func cost_of(kind: String, index: int) -> int:
 			return wheels[index].cost
 		"driver":
 			return drivers[index].cost
+		"extra":
+			return extras[index].cost
 	return 0
 
 

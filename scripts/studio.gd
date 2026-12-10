@@ -25,7 +25,7 @@ var solids := {}
 var color_buttons: Array[IconButton] = []
 var size_buttons: Array[IconButton] = []
 var stamp_buttons: Array[IconButton] = []
-var part_buttons := {"body": [], "wheel": [], "driver": []}
+var part_buttons := {"body": [], "wheel": [], "driver": [], "extra": []}
 var eraser_button: IconButton
 var rainbow_button: IconButton
 var glitter_button: IconButton
@@ -105,18 +105,19 @@ func _ready() -> void:
 			_refresh())
 		stamp_buttons.append(b)
 
-	# parts, bottom row
-	var x := 64.0
-	for kind in ["body", "wheel", "driver"]:
-		for i in 4:
-			var b := _button(Vector2(x, 700), Vector2(84, 84), Color("f2f2f7"))
+	# parts, bottom row: bodies, wheels, drivers, attachments
+	var counts := {"body": Game.bodies.size(), "wheel": Game.wheels.size(), "driver": Game.drivers.size(), "extra": Game.extras.size()}
+	var x := 14.0
+	for kind in ["body", "wheel", "driver", "extra"]:
+		for i in counts[kind]:
+			var b := _button(Vector2(x, 714), Vector2(58, 58), Color("f2f2f7"))
 			var k: String = kind
-			var idx := i
+			var idx: int = i
 			b.draw_fn = func(ci: CanvasItem, r: Rect2) -> void: _draw_part(ci, r, k, idx)
 			b.pressed.connect(func() -> void: _pick_part(k, idx))
 			part_buttons[kind].append(b)
-			x += 92.0
-		x += 24.0
+			x += 61.0
+		x += 10.0
 	_refresh()
 	if Game.dev_gas:
 		_dev_demo()
@@ -164,14 +165,23 @@ func _draw_part(ci: CanvasItem, r: Rect2, kind: String, idx: int) -> void:
 		"body":
 			var pts := PackedVector2Array()
 			for p: Vector2 in Game.bodies[idx].poly:
-				pts.append(c + (p - Vector2(200, 100)) * 0.17)
+				pts.append(c + (p - Vector2(200, 95)) * 0.115)
 			ci.draw_colored_polygon(pts, Color("ff5fa2"))
 			pts.append(pts[0])
 			ci.draw_polyline(pts, Color("26262e"), 3.0)
 		"wheel":
-			Draw.wheel(ci, c, 26.0 if idx == 3 else 28.0, idx)
+			Draw.wheel(ci, c, 17.0 if idx == 3 else 19.0, idx)
 		"driver":
-			Draw.driver(ci, c + Vector2(0, 5), 22.0, idx)
+			Draw.driver(ci, c + Vector2(0, 4), 15.0, idx)
+		"extra":
+			if idx == 0:
+				ci.draw_arc(c, 14.0, 0.0, TAU, 24, Color("9aa0ad"), 4.0)
+				ci.draw_line(c + Vector2(-10, 10), c + Vector2(10, -10), Color("9aa0ad"), 4.0)
+			else:
+				var offs := [Vector2.ZERO, Vector2(8, 22), Vector2(0, 14), Vector2(40, 46), Vector2(44, 0), Vector2(-20, 10), Vector2(0, 18)]
+				ci.draw_set_transform(c, 0.0, Vector2(0.45, 0.45))
+				Draw.extra(ci, idx, offs[idx])
+				ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _refresh() -> void:
@@ -184,9 +194,9 @@ func _refresh() -> void:
 	eraser_button.selected = tool == "eraser"
 	rainbow_button.selected = rainbow
 	glitter_button.selected = glitter
-	var chosen := {"body": design.body, "wheel": design.wheel, "driver": design.driver}
+	var chosen := {"body": design.body, "wheel": design.wheel, "driver": design.driver, "extra": design.extra}
 	for kind in part_buttons:
-		for i in 4:
+		for i in part_buttons[kind].size():
 			var b: IconButton = part_buttons[kind][i]
 			b.selected = chosen[kind] == i
 			b.cost = 0 if Game.is_unlocked(kind, i) else Game.cost_of(kind, i)
@@ -198,12 +208,23 @@ func _pick_part(kind: String, idx: int) -> void:
 	design.set(kind, idx)
 	car.rebuild()
 	_refresh()
+	_autosave()
 
 
 func _leave(target: String) -> void:
+	_autosave()
+	Game.goto(target)
+
+
+## Saves the car right away, so nothing is lost if the page is reloaded or closed.
+func _autosave() -> void:
 	design.save_paint()
 	Game.save_game()
-	Game.goto(target)
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_WM_GO_BACK_REQUEST] and design:
+		_autosave()
 
 
 # ---- painting ----
@@ -213,6 +234,8 @@ func _gui_input(event: InputEvent) -> void:
 		if event.pressed:
 			_begin(car.to_paint(event.position))
 		else:
+			if painting:
+				_autosave()
 			painting = false
 	elif event is InputEventMouseMotion and painting:
 		_stroke_to(car.to_paint(event.position))
@@ -227,6 +250,7 @@ func _begin(p: Vector2) -> void:
 		if glitter:
 			_sparkles(p, STAMP_SIZE * 0.4, 10)
 		Sfx.play("tap")
+		_autosave.call_deferred()
 	else:
 		painting = true
 		last = p
@@ -316,6 +340,7 @@ func _fill() -> void:
 		for i in 60:
 			_sparkles(Vector2(randf() * CarDesign.PAINT_W, randf() * CarDesign.PAINT_H), 40.0, 6)
 	car.refresh_paint()
+	_autosave()
 
 
 func _push_undo() -> void:
@@ -331,3 +356,4 @@ func _undo() -> void:
 		return
 	design.paint.copy_from(undo.pop_back())
 	car.refresh_paint()
+	_autosave()

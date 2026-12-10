@@ -13,7 +13,8 @@ export default {
     if (!body) return new Response("Not found", { status: 404 });
     const headers = {
       "Content-Type": TYPES[key.split(".").pop()] || "application/octet-stream",
-      "Cache-Control": key === "index.wasm" ? "public, max-age=86400" : "public, max-age=300",
+      // Only the engine file is cached; everything else is always fetched fresh so updates show up at once.
+      "Cache-Control": key === "index.wasm" ? "public, max-age=86400" : "no-cache, no-store, must-revalidate",
     };
     if (key === "index.wasm") {
       headers["Content-Encoding"] = "br";

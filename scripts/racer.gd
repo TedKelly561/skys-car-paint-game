@@ -132,7 +132,7 @@ func _physics_process(delta: float) -> void:
 			grounded = true
 			var ang := _ground_angle(position.x)
 			speed = vel.dot(Vector2.from_angle(ang))
-	visual.spin(speed * delta / (38.0 * CAR_SCALE))
+	visual.spin(speed * delta / (visual.wheels[0].radius * CAR_SCALE))
 
 	# mud and car wash
 	if muddy and absf(speed) > 60.0:
