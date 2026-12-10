@@ -1,5 +1,5 @@
 extends CanvasLayer
-## A pointer moved with the left stick or d-pad. Button A taps.
+## A pointer moved with the left stick or d-pad. Button A taps, B goes back.
 ## Lets every menu and the paint studio work with a controller.
 
 const SPEED := 760.0
@@ -13,7 +13,8 @@ class Dot extends Node2D:
 	func _draw() -> void:
 		draw_circle(Vector2.ZERO, 20, Color(0, 0, 0, 0.35))
 		draw_circle(Vector2.ZERO, 16, Color.WHITE)
-		draw_circle(Vector2.ZERO, 9, Color("ff5fa2"))
+		draw_circle(Vector2.ZERO, 13, Color("6fd86a"))
+		draw_string(ThemeDB.fallback_font, Vector2(-10, 7), "A", HORIZONTAL_ALIGNMENT_CENTER, 20, 18, Color("26262e"))
 
 
 func _ready() -> void:
@@ -56,6 +57,12 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# Start always presses the screen's back or home button; B does too, except
+	# during a race, where B is the brake.
+	if event is InputEventJoypadButton and event.pressed and is_instance_valid(Game.back_button):
+		if event.button_index == JOY_BUTTON_START or (event.button_index == JOY_BUTTON_B and Game.cursor_enabled):
+			Game.back_button.pressed.emit.call_deferred()
+			return
 	if not Game.cursor_enabled:
 		return
 	if event is InputEventJoypadButton and event.button_index == JOY_BUTTON_A:

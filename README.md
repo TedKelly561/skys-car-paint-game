@@ -16,7 +16,8 @@ An original kids' game: design and paint your own car, then drive it through the
 
 | | Touch | Controller | Keyboard |
 |---|---|---|---|
-| Menus and painting | tap and drag | left stick moves the pointer, A taps | mouse |
+| Menus and painting | tap and drag | left stick or d-pad moves the pointer, A taps, B goes back | mouse |
+| Leave a race | home button | Start | click the home button |
 | Go | right side of the screen | A, right trigger or stick right | D (or Right arrow) |
 | Brake and reverse | left side of the screen | B, X, left trigger or stick left | A (or Left arrow) |
 | Jump | yellow arrow button | Y or stick up | W (or Up arrow), Space |

@@ -48,6 +48,7 @@ func _ready() -> void:
 	add_child(car)
 
 	var back := _button(Vector2(20, 20), Vector2(90, 90), Color("ff8a2a"), "home")
+	Game.back_button = back
 	back.pressed.connect(func() -> void: _leave("menu"))
 	var counter := Game.star_counter()
 	counter.position = Vector2(545, 28)

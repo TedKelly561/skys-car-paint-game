@@ -46,6 +46,12 @@ class StarPickup extends Node2D:
 class Hud extends Control:
 	var race: Control
 
+	## A small round label showing which controller button does this.
+	func _pad_label(text: String, at: Vector2, col: Color) -> void:
+		draw_circle(at, 21, Color("26262e"))
+		draw_circle(at, 17, col)
+		draw_string(ThemeDB.fallback_font, at + Vector2(-20, 8), text, HORIZONTAL_ALIGNMENT_CENTER, 40, 22 if text.length() == 1 else 16, Color("26262e"))
+
 	func _process(_d: float) -> void:
 		queue_redraw()
 
@@ -76,6 +82,14 @@ class Hud extends Control:
 			Draw.icon(self, "up", Rect2(jp - Vector2(36, 36), Vector2(72, 72)), Color.WHITE)
 			draw_circle(Vector2(r.end.x - 90, by), 62, Color(0.25, 0.8, 0.35, 0.75 if gas_on else 0.4))
 			Draw.icon(self, "play", Rect2(r.end.x - 130, by - 40, 80, 80), Color.WHITE)
+			# controller button labels, shown when this player has a controller
+			var pads := Input.get_connected_joypads().size()
+			if pads > i or (race.racers.size() == 1 and pads > 0):
+				_pad_label("A", Vector2(r.end.x - 42, by - 52), Color("6fd86a"))
+				_pad_label("B", Vector2(r.position.x + 138, by - 52), Color("ff6a5a"))
+				_pad_label("Y", jp + Vector2(44, -44), Color("ffe14a"))
+				_pad_label("LB", race.flip_spot(i, -1.0) + Vector2(42, -38), Color("dfe3ec"))
+				_pad_label("RB", race.flip_spot(i, 1.0) + Vector2(-42, -38), Color("dfe3ec"))
 		if race.racers.size() == 2:
 			draw_rect(Rect2(0, 396, 1280, 8), Color("26262e"))
 
@@ -148,6 +162,7 @@ func _ready() -> void:
 	add_child(hud)
 	var home := IconButton.make(Vector2(76, 76), Color("ff8a2a"), "home")
 	home.position = Vector2(1190, 12)
+	Game.back_button = home
 	home.pressed.connect(func() -> void: Game.goto("tracks"))
 	add_child(home)
 

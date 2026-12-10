@@ -14,6 +14,7 @@ func _ready() -> void:
 	size = Vector2(1280, 800)
 	var back := IconButton.make(Vector2(90, 90), Color("ff8a2a"), "back")
 	back.position = Vector2(20, 20)
+	Game.back_button = back
 	back.pressed.connect(func() -> void:
 		Game.save_game()
 		Game.goto("menu"))

@@ -14,6 +14,7 @@ const SCREENS := {
 var main: Node
 var start_screen := "menu"
 var cursor_enabled := true
+var back_button: Button  # the current screen's back or home button, so a controller can press it
 var dev_gas := false
 var dev_tab := ""
 
@@ -221,6 +222,7 @@ func custom(slot: int) -> Dictionary:
 
 func goto(screen: String) -> void:
 	cursor_enabled = true
+	back_button = null
 	main.show_screen.call_deferred(SCREENS[screen])
 
 
