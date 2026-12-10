@@ -244,14 +244,24 @@ func _physics_process(_delta: float) -> void:
 ## Developer check: hop now and then, and report if the car body ever sinks into the ground.
 var dev_frames := 0
 var dev_worst := 0.0
+var dev_jumps := 0
+var dev_fail := 0
+var dev_jump_y := 0.0
 
 func _dev_check(r: Racer) -> void:
 	dev_frames += 1
-	if dev_frames % 100 == 0:
+	if dev_frames % 100 == 0 and r.grounded and not r.finished:
 		r.jump()
+		dev_jumps += 1
+		dev_jump_y = r.position.y
+	if dev_frames % 100 == 20 and dev_jump_y != 0.0:
+		if r.grounded:
+			dev_fail += 1
+			print("jumpfail x=%.0f y=%.0f from=%.0f speed=%.0f" % [r.position.x, r.position.y, dev_jump_y, r.speed])
+		dev_jump_y = 0.0
 	r.flip_dir = [0.0, 1.0, -1.0][(dev_frames / 100) % 3] if dev_frames % 100 < 60 else 0.0
 	if dev_frames % 600 == 0:
-		print("check: x=%.0f stars=%d worst sink=%.0f" % [r.position.x, r.stars, dev_worst])
+		print("check: x=%.0f stars=%d worst sink=%.0f jumps=%d failed=%d" % [r.position.x, r.stars, dev_worst, dev_jumps, dev_fail])
 	for corner in [Vector2(-90, -8), Vector2(90, -8), Vector2(-70, -92), Vector2(70, -92)]:
 		var p: Vector2 = r.position + corner.rotated(r.rotation)
 		var sink := p.y - track.height(p.x)

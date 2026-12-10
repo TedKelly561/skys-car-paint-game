@@ -32,11 +32,8 @@ func _ready() -> void:
 
 	for i in Game.tracks.size():
 		var t: Dictionary = Game.tracks[i]
-		var b := IconButton.make(Vector2(280, 290), t.sky_bot)
-		var row := 0 if i < 4 else 1
-		var col := i if i < 4 else i - 4
-		var x0 := 50.0 if row == 0 else 200.0
-		b.position = Vector2(x0 + col * 300, 140 + row * 320)
+		var b := IconButton.make(Vector2(238, 205), t.sky_bot)
+		b.position = Vector2(22 + (i % 5) * 249, 130 + (i / 5) * 220)
 		var idx := i
 		b.draw_fn = func(ci: CanvasItem, r: Rect2) -> void: _draw_card(ci, r, idx)
 		b.pressed.connect(func() -> void:
@@ -61,19 +58,22 @@ func _draw_card(ci: CanvasItem, r: Rect2, idx: int) -> void:
 	ci.draw_polygon(
 		PackedVector2Array([inner.position, inner.position + Vector2(inner.size.x, 0), inner.end, inner.position + Vector2(0, inner.size.y)]),
 		PackedColorArray([t.sky_top, t.sky_top, t.sky_bot, t.sky_bot]))
-	if t.kind in ["space", "galaxy"]:
+	if t.kind == "sea":
+		for i in 6:
+			ci.draw_arc(inner.position + Vector2(30 + i * 34, 30 + (i % 3) * 22), 6.0, 0.0, TAU, 10, Color(1, 1, 1, 0.6), 2.0)
+	elif t.kind in ["space", "galaxy"]:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = idx
 		for i in 30:
-			ci.draw_circle(inner.position + Vector2(rng.randf() * inner.size.x, rng.randf() * 130), rng.randf_range(1, 3), Color.WHITE)
+			ci.draw_circle(inner.position + Vector2(rng.randf() * inner.size.x, rng.randf() * 90), rng.randf_range(1, 3), Color.WHITE)
 	else:
-		ci.draw_circle(inner.position + Vector2(200, 55), 28, Color("ffe9a0"))
+		ci.draw_circle(inner.position + Vector2(inner.size.x - 48, 42), 22, Color("ffe9a0"))
 	var hill := PackedVector2Array()
 	var ground := PackedVector2Array()
 	for i in 14:
 		var x := inner.position.x + inner.size.x * i / 13.0
-		hill.append(Vector2(x, inner.position.y + 130 + sin(i * 0.9 + idx) * 22))
-		ground.append(Vector2(x, inner.position.y + 172 + sin(i * 0.6 + idx * 2.0) * 14))
+		hill.append(Vector2(x, inner.position.y + 88 + sin(i * 0.9 + idx) * 18))
+		ground.append(Vector2(x, inner.position.y + 122 + sin(i * 0.6 + idx * 2.0) * 12))
 	for arr in [hill, ground]:
 		arr.append(inner.end)
 		arr.append(inner.position + Vector2(0, inner.size.y))
@@ -81,7 +81,7 @@ func _draw_card(ci: CanvasItem, r: Rect2, idx: int) -> void:
 	ci.draw_colored_polygon(ground, t.ground)
 	ci.draw_polyline(ground.slice(0, 14), t.top, 10.0)
 	var font := ThemeDB.fallback_font
-	ci.draw_circle(inner.position + Vector2(36, 36), 28, Color("26262e"))
-	ci.draw_string(font, inner.position + Vector2(8, 50), str(idx + 1), HORIZONTAL_ALIGNMENT_CENTER, 56, 38, Color.WHITE)
-	ci.draw_string_outline(font, Vector2(inner.position.x, inner.end.y - 18), t.name, HORIZONTAL_ALIGNMENT_CENTER, inner.size.x, 30, 8, Color("26262e"))
-	ci.draw_string(font, Vector2(inner.position.x, inner.end.y - 18), t.name, HORIZONTAL_ALIGNMENT_CENTER, inner.size.x, 30, Color.WHITE)
+	ci.draw_circle(inner.position + Vector2(32, 32), 25, Color("26262e"))
+	ci.draw_string(font, inner.position + Vector2(4, 44), str(idx + 1), HORIZONTAL_ALIGNMENT_CENTER, 56, 32, Color.WHITE)
+	ci.draw_string_outline(font, Vector2(inner.position.x, inner.end.y - 14), t.name, HORIZONTAL_ALIGNMENT_CENTER, inner.size.x, 25, 8, Color("26262e"))
+	ci.draw_string(font, Vector2(inner.position.x, inner.end.y - 14), t.name, HORIZONTAL_ALIGNMENT_CENTER, inner.size.x, 25, Color.WHITE)

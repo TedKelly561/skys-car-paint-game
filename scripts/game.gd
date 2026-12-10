@@ -23,7 +23,7 @@ var cars: Array[CarDesign] = []
 var current := 0
 var p2_id := ""
 var players := 1
-var track_index := 0  # 0-6 are the built-in worlds, 100+ are her own tracks
+var track_index := 0  # 0-12 are the built-in worlds, 100+ are her own tracks
 var custom_slot := 0
 var custom_tracks: Array = []  # each: {"pieces": [...], "world": int, "mode": int}
 const MODES := [{"gravity": 1.0, "boost": 1.0}, {"gravity": 0.4, "boost": 1.0}, {"gravity": 1.0, "boost": 1.5}]
@@ -45,46 +45,82 @@ var stamps := ["star", "heart", "flower", "bolt", "moon", "dot"]
 
 var tracks := [
 	{
-		"name": "Sunny Hills", "kind": "day", "seed": 11, "length": 9000.0, "gravity": 1.0, "amp": 55.0, "wave": 420.0,
+		"name": "Sunny Hills", "kind": "day", "seed": 11, "length": 14000.0, "gravity": 1.0, "amp": 55.0, "wave": 420.0,
 		"sky_top": Color("4aa8ff"), "sky_bot": Color("c8ecff"), "hill1": Color("8fd68a"), "hill2": Color("6cc267"),
 		"ground": Color("8a5a2b"), "top": Color("5fcf5a"), "deco": ["tree", "flower", "flower", "rock"],
-		"features": ["ramp", "mud", "wash", "ramp", "ramp"],
+		"features": ["dip", "bumps", "dip", "dip", "bumps", "ramp", "hill", "hill", "bumps", "dip"],
 	},
 	{
-		"name": "Squishy Swamp", "kind": "swamp", "seed": 23, "length": 10000.0, "gravity": 1.0, "amp": 40.0, "wave": 520.0,
+		"name": "Squishy Swamp", "kind": "swamp", "seed": 23, "length": 16000.0, "gravity": 1.0, "amp": 40.0, "wave": 520.0,
 		"sky_top": Color("3f6b57"), "sky_bot": Color("b9d6a0"), "hill1": Color("4f8a5c"), "hill2": Color("3a6e4a"),
 		"ground": Color("4a3a26"), "top": Color("6f9a3a"), "deco": ["reed", "reed", "swamptree", "mushroom"],
-		"features": ["mud", "ramp", "mud", "wash", "ramp", "mud", "ramp", "wash"],
+		"features": ["ramp", "mud", "wash", "dip", "dip", "bumps", "ramp", "mud", "wash", "dip", "mud", "wash"],
 	},
 	{
-		"name": "Dino Valley", "kind": "dino", "seed": 37, "length": 11000.0, "gravity": 1.0, "amp": 75.0, "wave": 480.0,
+		"name": "Dino Valley", "kind": "dino", "seed": 37, "length": 18000.0, "gravity": 1.0, "amp": 75.0, "wave": 480.0,
 		"sky_top": Color("ff9a5a"), "sky_bot": Color("ffe9b0"), "hill1": Color("c98a5a"), "hill2": Color("a86a44"),
 		"ground": Color("7a4a2a"), "top": Color("9ab83a"), "deco": ["palm", "dino", "bone", "rock", "palm"],
-		"features": ["ramp", "ramp", "mud", "wash", "ramp", "mud", "ramp", "wash"],
+		"features": ["mud", "wash", "bumps", "mud", "bigramp", "wash", "mud", "wash", "bigramp", "ramp", "mud", "dip", "hill", "wash"],
 	},
 	{
-		"name": "Moon Hop", "kind": "space", "seed": 41, "length": 11000.0, "gravity": 0.42, "amp": 60.0, "wave": 380.0,
+		"name": "Moon Hop", "kind": "space", "seed": 41, "length": 18000.0, "gravity": 0.42, "amp": 60.0, "wave": 380.0,
 		"sky_top": Color("0b0b2a"), "sky_bot": Color("2a1f5a"), "hill1": Color("5a5a78"), "hill2": Color("44445e"),
 		"ground": Color("6e6e84"), "top": Color("c4c4d6"), "deco": ["crater", "rock", "flag", "crater", "alienplant"],
-		"features": ["ramp", "ramp", "ramp", "ramp", "ramp", "ramp", "ramp"],
+		"features": ["hill", "bigramp", "ramp", "ramp", "hill", "dip", "bumps", "bigramp", "dip", "bigramp", "hill", "bumps", "dip", "ramp"],
 	},
 	{
-		"name": "Frosty Peaks", "kind": "snow", "seed": 53, "length": 12000.0, "gravity": 1.0, "amp": 110.0, "wave": 560.0,
+		"name": "Beach Blast", "kind": "day", "seed": 83, "length": 17000.0, "gravity": 1.0, "amp": 45.0, "wave": 460.0,
+		"sky_top": Color("2a9df4"), "sky_bot": Color("bff0ff"), "hill1": Color("5ad0e8"), "hill2": Color("38b8d8"),
+		"ground": Color("e0b878"), "top": Color("ffe9a8"), "deco": ["palm", "palm", "rock", "flower"],
+		"features": ["bumps", "ramp", "ramp", "hill", "bumps", "ramp", "ramp", "ramp", "hill", "hill", "hill", "dip", "ramp"],
+	},
+	{
+		"name": "Jungle Stomp", "kind": "dino", "seed": 89, "length": 19000.0, "gravity": 1.0, "amp": 85.0, "wave": 430.0,
+		"sky_top": Color("2f8a5a"), "sky_bot": Color("c8f0a0"), "hill1": Color("3f9a54"), "hill2": Color("2f7a44"),
+		"ground": Color("5a3a22"), "top": Color("4fbf4a"), "deco": ["palm", "swamptree", "dino", "mushroom", "tree"],
+		"features": ["ramp", "bigramp", "bumps", "mud", "wash", "bigramp", "ramp", "ramp", "bigramp", "dip", "hill", "ramp", "hill", "mud", "wash"],
+	},
+	{
+		"name": "Frosty Peaks", "kind": "snow", "seed": 53, "length": 19000.0, "gravity": 1.0, "amp": 110.0, "wave": 560.0,
 		"sky_top": Color("6a9eea"), "sky_bot": Color("eaf6ff"), "hill1": Color("d6e6f5"), "hill2": Color("b4cde6"),
 		"ground": Color("8fb4d9"), "top": Color("ffffff"), "deco": ["pine", "pine", "snowman", "rock"],
-		"features": ["ramp", "ramp", "mud", "wash", "ramp", "ramp", "ramp", "ramp"],
+		"features": ["mud", "wash", "ramp", "dip", "ramp", "mud", "hill", "wash", "ramp", "bigramp", "hill", "ramp", "bigramp", "hill", "ramp"],
 	},
 	{
-		"name": "Lava Land", "kind": "lava", "seed": 67, "length": 12000.0, "gravity": 1.0, "amp": 85.0, "wave": 400.0,
+		"name": "Spooky Swamp", "kind": "swamp", "seed": 97, "length": 19000.0, "gravity": 1.0, "amp": 55.0, "wave": 470.0,
+		"sky_top": Color("1a1430"), "sky_bot": Color("5a4a7a"), "hill1": Color("3a2f5a"), "hill2": Color("2a2244"),
+		"ground": Color("2a2433"), "top": Color("8a6ad0"), "deco": ["swamptree", "mushroom", "reed", "bone", "mushroom"],
+		"features": ["ramp", "dip", "bumps", "mud", "wash", "mud", "ramp", "wash", "mud", "wash", "hill", "mud", "wash", "bumps", "ramp"],
+	},
+	{
+		"name": "Lava Land", "kind": "lava", "seed": 67, "length": 20000.0, "gravity": 1.0, "amp": 85.0, "wave": 400.0,
 		"sky_top": Color("2a0a14"), "sky_bot": Color("c8421f"), "hill1": Color("5a1f1f"), "hill2": Color("3a1414"),
 		"ground": Color("3a2a2a"), "top": Color("ff8a2a"), "deco": ["lavarock", "bone", "lavarock", "dino"],
-		"features": ["ramp", "ramp", "ramp", "mud", "wash", "ramp", "ramp", "ramp", "ramp"],
+		"features": ["ramp", "ramp", "mud", "hill", "wash", "dip", "hill", "hill", "dip", "ramp", "bigramp", "bumps", "ramp", "bumps", "bigramp", "ramp"],
 	},
 	{
-		"name": "Rainbow Galaxy", "kind": "galaxy", "seed": 79, "length": 14000.0, "gravity": 0.6, "amp": 95.0, "wave": 440.0,
+		"name": "Mars Dash", "kind": "space", "seed": 101, "length": 20000.0, "gravity": 0.55, "amp": 80.0, "wave": 410.0,
+		"sky_top": Color("2a0f1a"), "sky_bot": Color("a84a2a"), "hill1": Color("9a4a2a"), "hill2": Color("7a3a22"),
+		"ground": Color("b8562e"), "top": Color("e89a5a"), "deco": ["crater", "rock", "rock", "flag", "alienplant"],
+		"features": ["bumps", "bigramp", "bumps", "hill", "dip", "ramp", "ramp", "bumps", "bigramp", "bumps", "bigramp", "hill", "dip", "ramp", "bigramp", "hill"],
+	},
+	{
+		"name": "Cloud City", "kind": "day", "seed": 103, "length": 21000.0, "gravity": 0.7, "amp": 90.0, "wave": 500.0,
+		"sky_top": Color("6ab8ff"), "sky_bot": Color("e8f6ff"), "hill1": Color("ffffff"), "hill2": Color("e0ecfa"),
+		"ground": Color("d8e6f8"), "top": Color("ffffff"), "deco": ["flag", "crystal", "flower", "tree"],
+		"features": ["ramp", "dip", "ramp", "ramp", "ramp", "ramp", "ramp", "bigramp", "bumps", "ramp", "bigramp", "ramp", "dip", "dip", "hill", "ramp", "bigramp"],
+	},
+	{
+		"name": "Deep Sea Dive", "kind": "sea", "seed": 107, "length": 20000.0, "gravity": 0.5, "amp": 80.0, "wave": 450.0,
+		"sky_top": Color("0a3a6a"), "sky_bot": Color("2a9ac8"), "hill1": Color("1f6a8a"), "hill2": Color("17557a"),
+		"ground": Color("c8a86a"), "top": Color("e8d49a"), "deco": ["seaweed", "coral", "seaweed", "rock", "coral"],
+		"features": ["hill", "bigramp", "bigramp", "ramp", "ramp", "bumps", "ramp", "dip", "hill", "bumps", "bigramp", "ramp", "dip", "dip", "bigramp", "ramp"],
+	},
+	{
+		"name": "Rainbow Galaxy", "kind": "galaxy", "seed": 79, "length": 23000.0, "gravity": 0.6, "amp": 95.0, "wave": 440.0,
 		"sky_top": Color("14083a"), "sky_bot": Color("7a2a9a"), "hill1": Color("4a2a8a"), "hill2": Color("38206e"),
 		"ground": Color("3a2a7a"), "top": Color("ff7ab8"), "deco": ["crystal", "alienplant", "crystal", "crater"],
-		"features": ["ramp", "ramp", "ramp", "mud", "wash", "ramp", "ramp", "ramp", "ramp", "ramp", "ramp"],
+		"features": ["bigramp", "hill", "ramp", "dip", "bigramp", "bigramp", "bigramp", "bumps", "ramp", "hill", "bigramp", "ramp", "ramp", "ramp", "bigramp", "ramp", "bumps", "hill", "bumps"],
 	},
 ]
 

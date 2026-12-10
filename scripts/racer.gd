@@ -25,6 +25,7 @@ var vel := Vector2.ZERO
 var grounded := true
 var flip_acc := 0.0
 var righting := false
+var air_time := 0.0
 var mud := 0.0
 var stars := 0
 var finished := false
@@ -98,8 +99,11 @@ func jump() -> void:
 		return
 	grounded = false
 	righting = false
+	air_time = 0.0
 	flip_acc = 0.0
-	vel = Vector2.from_angle(_ground_angle(position.x)) * speed + Vector2(0, -560.0)
+	# A hop always goes up by the same amount, even when driving downhill.
+	vel = Vector2.from_angle(_ground_angle(position.x)) * speed
+	vel.y = minf(vel.y, 0.0) - 560.0
 	position.y -= 2.0
 	Sfx.play("jump")
 
@@ -132,6 +136,7 @@ func _physics_process(delta: float) -> void:
 		elif gy > by + 10.0:
 			grounded = false
 			righting = false
+			air_time = 0.0
 			flip_acc = 0.0
 			position = Vector2(nx, by)
 			if vel.y < -120.0:
@@ -141,6 +146,7 @@ func _physics_process(delta: float) -> void:
 			rotation = lerp_angle(rotation, _ground_angle(nx), 1.0 - exp(-18.0 * delta))
 	else:
 		# In the air the car turns around its middle, so it never dips under the ground.
+		air_time += delta
 		var center := position + Vector2(0, -HALF_H).rotated(rotation)
 		vel.y += g * delta
 		center += vel * delta
@@ -174,7 +180,11 @@ func _physics_process(delta: float) -> void:
 				vel.y = -maxf(380.0, absf(vel.y) * 0.45)
 				vel.x *= 0.85
 				righting = true
+				air_time = 0.0
 				Sfx.play("jump")
+			elif vel.y < -80.0:
+				# Still on the way up (just jumped, or skimming a slope): slide over it.
+				center.y -= dig
 			else:
 				grounded = true
 				righting = false

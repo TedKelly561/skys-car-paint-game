@@ -291,6 +291,20 @@ func _deco(kind: String, p: Vector2, s: float, rng: RandomNumberGenerator) -> vo
 		"lavarock":
 			draw_colored_polygon(PackedVector2Array([p + Vector2(-40, 0) * s, p + Vector2(-20, -50) * s, p + Vector2(10, -70) * s, p + Vector2(40, -30) * s, p + Vector2(48, 0) * s]), Color("2a1a1a"))
 			draw_polyline(PackedVector2Array([p + Vector2(4, -64) * s, p + Vector2(-4, -36) * s, p + Vector2(10, -16) * s, p + Vector2(2, 0) * s]), Color("ff8a2a"), 5.0)
+		"seaweed":
+			for k in 3:
+				var b := p + Vector2((k - 1) * 16, 0) * s
+				var blade := PackedVector2Array()
+				for j in 7:
+					blade.append(b + Vector2(sin(j * 1.1 + k) * 9.0, -j * (16.0 + k * 4.0)) * s)
+				draw_polyline(blade, Color("2fa86a") if k != 1 else Color("5fcf7a"), 8.0 * s)
+		"coral":
+			var cc2: Color = [Color("ff7ab8"), Color("ff8a2a"), Color("c879ff")][rng.randi() % 3]
+			for a in 5:
+				var d := Vector2.from_angle(-PI * 0.5 + (a - 2) * 0.42)
+				draw_line(p, p + d * 56.0 * s, cc2, 10.0 * s)
+				draw_circle(p + d * 60.0 * s, 9.0 * s, cc2)
+				draw_line(p + d * 34.0 * s, p + d * 34.0 * s + d.rotated(0.8) * 20.0 * s, cc2, 7.0 * s)
 		"crystal":
 			var cc: Color = [Color("4ad3e8"), Color("ff7ab8"), Color("ffe14a"), Color("8fff9a")][rng.randi() % 4]
 			for k in 3:

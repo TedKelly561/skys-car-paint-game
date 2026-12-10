@@ -57,6 +57,21 @@ func _draw() -> void:
 				var cols := [Color("ff4d4d"), Color("ffa23a"), Color("ffe14a"), Color("5fcf5a"), Color("4aa8ff"), Color("a779e9")]
 				for i in cols.size():
 					draw_arc(Vector2(w * 0.5, h * 1.05), w * 0.55 - i * 14.0, PI, TAU, 60, Color(cols[i], 0.35), 14.0)
+		"sea":
+			for i in 5:  # light rays from the surface
+				var rx := fposmod(i * 330.0 - cx * 0.05, w + 300.0) - 150.0
+				draw_colored_polygon(PackedVector2Array([Vector2(rx, 0), Vector2(rx + 70, 0), Vector2(rx - 120, h), Vector2(rx - 260, h)]), Color(1, 1, 1, 0.06))
+			for i in 7:  # fish
+				var fx := fposmod(rng.randf() * 3000.0 - cx * 0.12 - t * rng.randf_range(20.0, 50.0), w + 200.0) - 100.0
+				var fy := rng.randf_range(0.12, 0.6) * h + sin(t + i) * 10.0
+				var fc: Color = [Color("ffb02a"), Color("ff7ab8"), Color("ffe14a")][i % 3]
+				Draw.ellipse(self, Vector2(fx, fy), 22, 11, fc)
+				draw_colored_polygon(PackedVector2Array([Vector2(fx + 18, fy), Vector2(fx + 38, fy - 12), Vector2(fx + 38, fy + 12)]), fc)
+				draw_circle(Vector2(fx - 12, fy - 3), 3.0, Color("26262e"))
+			for i in 26:  # bubbles
+				var bx := fposmod(rng.randf() * 3000.0 - cx * 0.2, w)
+				var by := h - fposmod(rng.randf() * h + t * rng.randf_range(40.0, 90.0), h)
+				draw_arc(Vector2(bx + sin(t * 2.0 + i) * 6.0, by), rng.randf_range(4.0, 10.0), 0.0, TAU, 12, Color(1, 1, 1, 0.5), 2.0)
 		"lava":
 			for i in 3:
 				var vx := fposmod(i * 800.0 + 300.0 - cx * 0.08, w + 800.0) - 400.0
