@@ -29,6 +29,10 @@ var air_time := 0.0
 var mud := 0.0
 var stars := 0
 var finished := false
+var turbo := 0.0  # seconds of speed-strip boost left
+var honk_t := 0.0
+var last_ang := 0.0  # the slope the car drove along on the last frame
+var engine: AudioStreamPlayer
 
 
 func setup(design: CarDesign, on_track: Track, start_x: float) -> void:
@@ -57,6 +61,19 @@ func setup(design: CarDesign, on_track: Track, start_x: float) -> void:
 	splash.gravity = Vector2(0, 900)
 	add_child(visual)
 	position = Vector2(start_x, _ground_y(start_x))
+	engine = AudioStreamPlayer.new()
+	engine.stream = Sfx.engine
+	engine.volume_db = -30.0
+	add_child(engine)
+	engine.play()
+
+
+## Beep! Every driver has its own horn sound, and the car puffs up for a moment.
+func honk() -> void:
+	if honk_t > 0.0:
+		return
+	honk_t = 0.35
+	Sfx.play("horn%d" % visual.design.driver)
 
 
 func _particles(amount: int, life: float, sz: float) -> CPUParticles2D:
@@ -124,14 +141,50 @@ func _physics_process(delta: float) -> void:
 		else:
 			speed = move_toward(speed, 0.0, 200.0 * delta)
 		speed += sin(ang) * g * 0.35 * delta
-		speed = clampf(speed, -300.0, (440.0 if muddy else 760.0) * boost)
+		var top_speed: float = (440.0 if muddy else 760.0) * boost
+		if track.in_boost(position.x) and speed > -50.0 and not finished:
+			if turbo <= 0.0:
+				Sfx.play("boost")
+			turbo = 1.1
+		if turbo > 0.0:
+			turbo -= delta
+			top_speed = 1120.0 * minf(boost, 1.2)
+			speed += 1500.0 * delta
+		if track.in_pond(position.x):
+			top_speed *= 0.75
+		# over the top speed (after a speed strip or a long downhill) the car eases back down
+		if speed > top_speed:
+			speed = maxf(top_speed, speed - 700.0 * delta)
+		speed = maxf(speed, -300.0)
 		if finished:
 			speed = move_toward(speed, 0.0, 1400.0 * delta)
+		# The ground suddenly falls away in front (the lip of a ramp): keep going the way the car
+		# was heading, so it flies off the ramp instead of tipping over the edge.
+		var off_lip := ang - last_ang > 0.22 and speed > 150.0
+		if off_lip:
+			ang = last_ang
+		last_ang = ang
 		vel = Vector2.from_angle(ang) * speed
 		var nx := clampf(position.x + vel.x * delta, 90.0, track.length - 90.0)
 		var gy := _ground_y(nx)
 		var by := position.y + vel.y * delta
-		if gy < position.y - 40.0:
+		if off_lip:
+			grounded = false
+			righting = false
+			air_time = 0.0
+			flip_acc = 0.0
+			position = Vector2(nx, by)
+			Sfx.play("jump")
+		elif track.in_tramp(nx) and not finished:
+			# trampoline: boing! The hop is the same height in every world.
+			grounded = false
+			righting = false
+			air_time = 0.0
+			flip_acc = 0.0
+			vel = Vector2(speed, -820.0 * sqrt(track.theme.gravity))
+			position = Vector2(nx, gy - 2.0)
+			Sfx.play("boing")
+		elif gy < position.y - maxf(40.0, absf(vel.x) * delta * 2.6):
 			speed = 0.0  # a wall (the back of a ramp): just stop
 		elif gy > by + 10.0:
 			grounded = false
@@ -169,7 +222,7 @@ func _physics_process(delta: float) -> void:
 			rotation = rotate_toward(rotation, aim, 3.2 * delta)
 		var tilt := absf(angle_difference(rotation, slope))
 		# Touching the ground? Check all four corners of the car against the ground under each.
-		var dig := 0.0
+		var dig := -INF
 		for corner in [Vector2(-HALF_L, -HALF_H), Vector2(HALF_L, -HALF_H), Vector2(-HALF_L, HALF_H), Vector2(HALF_L, HALF_H)]:
 			var p: Vector2 = center + corner.rotated(rotation)
 			dig = maxf(dig, p.y - track.height(p.x))
@@ -188,12 +241,20 @@ func _physics_process(delta: float) -> void:
 			else:
 				grounded = true
 				righting = false
+				last_ang = slope
 				rotation = slope
 				speed = vel.dot(Vector2.from_angle(slope))
 				position = Vector2(center.x, _ground_y(center.x))
 		if not grounded:
 			position = center - Vector2(0, -HALF_H).rotated(rotation)
 	visual.spin(speed * delta / (visual.wheels[0].radius * CAR_SCALE))
+	honk_t = maxf(0.0, honk_t - delta)
+	var puff := 1.0 + 0.16 * sin(honk_t / 0.35 * PI)
+	visual.scale = Vector2(CAR_SCALE * puff, CAR_SCALE * puff)
+	# engine hum: higher when faster, louder on the gas, quiet when the race is over
+	engine.pitch_scale = clampf(0.7 + absf(speed) / 620.0, 0.7, 2.6)
+	var loud := -40.0 if finished else (-15.0 if gas else -21.0)
+	engine.volume_db = lerpf(engine.volume_db, loud, 1.0 - exp(-6.0 * delta))
 
 	# mud and car wash
 	if muddy and absf(speed) > 60.0:
@@ -206,7 +267,7 @@ func _physics_process(delta: float) -> void:
 		mud = 0.0
 		visual.mud_level = 0.0
 		Sfx.play("wash")
-	trail.emitting = grounded and speed > 250.0
+	trail.emitting = (grounded and speed > 250.0) or turbo > 0.0
 	sparkle.emitting = visual.design.glitter and absf(speed) > 100.0
 
 	if not finished and position.x >= track.finish_x:

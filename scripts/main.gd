@@ -10,7 +10,16 @@ func _ready() -> void:
 	cursor.set_script(load("res://scripts/cursor.gd"))
 	add_child(cursor)
 	_dev_args()
+	# on a computer the game fills the whole screen; F11 switches between full screen and a window
+	if not OS.has_feature("web") and not OS.has_feature("editor") and OS.get_cmdline_user_args().is_empty():
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	Game.goto(Game.start_screen)
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F11 and not OS.has_feature("web"):
+		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 
 ## Developer helpers: `-- --screen=race --track=2 --players=2 --gas --shot=out.png --wait=3`
