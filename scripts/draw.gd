@@ -2,7 +2,8 @@ class_name Draw
 ## Shared drawing helpers. All art in the game is drawn from code.
 
 
-const EXTRA_ANCHOR := ["roof", "rear", "roof", "rear", "tail", "front", "roof", "rear", "roof", "roof", "roof", "tail", "rear"]
+const EXTRA_ANCHOR := ["roof", "rear", "roof", "rear", "tail", "front", "roof", "rear", "roof", "roof", "roof", "tail", "rear",
+	"roof", "rear", "roof", "roof", "roof", "front", "roof", "rear", "roof", "roof", "roof", "tail"]
 
 
 ## Attachments: 1 spoiler, 2 roof lights, 3 flag, 4 rocket, 5 plow, 6 horns,
@@ -79,6 +80,94 @@ static func extra(ci: CanvasItem, type: int, p: Vector2) -> void:
 				ellipse(ci, p + tops[i] + Vector2(0, -24), 21.0, 26.0, cols[i])
 				ci.draw_circle(p + tops[i] + Vector2(-7, -33), 5.0, Color(1, 1, 1, 0.7))
 
+		13:  # propeller hat
+			ci.draw_line(p + Vector2(0, 6), p + Vector2(0, -44), dark, 7.0)
+			for sx in [-1.0, 1.0]:
+				ellipse(ci, p + Vector2(sx * 34, -46), 34.0, 11.0, dark)
+				ellipse(ci, p + Vector2(sx * 34, -46), 29.0, 7.0, Color("4ad3e8") if sx < 0.0 else Color("ffe14a"))
+			ci.draw_circle(p + Vector2(0, -46), 11.0, dark)
+			ci.draw_circle(p + Vector2(0, -46), 7.0, Color("ff4d4d"))
+		14:  # smoke pipes
+			for i in 2:
+				var x := -24.0 + i * 26.0
+				var h := 62.0 + i * 12.0
+				ci.draw_rect(Rect2(p + Vector2(x - 3, -h), Vector2(20, h + 6)), dark)
+				ci.draw_rect(Rect2(p + Vector2(x + 1, -h + 4), Vector2(12, h)), Color("c9ced9"))
+				ci.draw_rect(Rect2(p + Vector2(x - 6, -h - 8), Vector2(26, 12)), dark)
+			for i in 3:
+				ci.draw_circle(p + Vector2(-30 - i * 22, -92 - i * 12), 12.0 + i * 4.0, Color(0.85, 0.87, 0.92, 0.8))
+		15:  # shark fin
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-52, 6), p + Vector2(-34, -40), p + Vector2(-2, -84), p + Vector2(2, -40), p + Vector2(34, 6)]), dark)
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-42, 4), p + Vector2(-28, -36), p + Vector2(-6, -70), p + Vector2(-4, -36), p + Vector2(24, 4)]), Color("7f97b8"))
+		16:  # bunny ears
+			for sx in [-1.0, 1.0]:
+				ellipse(ci, p + Vector2(sx * 20, -44), 17.0, 52.0, dark)
+				ellipse(ci, p + Vector2(sx * 20, -44), 12.0, 47.0, Color.WHITE)
+				ellipse(ci, p + Vector2(sx * 20, -44), 6.0, 34.0, Color("ffb3d9"))
+		17:  # unicorn horn
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-18, 6), p + Vector2(8, -96), p + Vector2(22, 6)]), dark)
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-12, 4), p + Vector2(8, -82), p + Vector2(17, 4)]), Color("ffd84a"))
+			for i in 4:
+				var y := -8.0 - i * 18.0
+				ci.draw_line(p + Vector2(-9 + i * 4.0, y), p + Vector2(15 - i * 2.0, y - 8), Color("ff7ab8"), 4.0)
+		18:  # monster teeth
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-16, -34), p + Vector2(50, -24), p + Vector2(50, -12), p + Vector2(-16, -12)]), dark)
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-16, 4), p + Vector2(46, 4), p + Vector2(46, 18), p + Vector2(-16, 18)]), dark)
+			for i in 3:
+				var x := 6.0 + i * 15.0
+				ci.draw_colored_polygon(PackedVector2Array([p + Vector2(x - 7, -13), p + Vector2(x, 2), p + Vector2(x + 7, -13)]), Color.WHITE)
+				ci.draw_colored_polygon(PackedVector2Array([p + Vector2(x - 14, 5), p + Vector2(x - 7, -9), p + Vector2(x, 5)]), Color.WHITE)
+		19:  # rainbow
+			var cols := [Color("ff4d4d"), Color("ffa23a"), Color("ffe14a"), Color("5fcf5a"), Color("4aa8ff"), Color("a779e9")]
+			for i in cols.size():
+				ci.draw_arc(p + Vector2(0, 8), 78.0 - i * 8.0, PI, TAU, 24, cols[i], 9.0)
+			for sx in [-1.0, 1.0]:
+				ci.draw_circle(p + Vector2(sx * 58, 0), 18.0, Color.WHITE)
+				ci.draw_circle(p + Vector2(sx * 76, 4), 13.0, Color.WHITE)
+				ci.draw_circle(p + Vector2(sx * 42, 4), 13.0, Color.WHITE)
+		20:  # star antenna
+			ci.draw_line(p + Vector2(0, 6), p + Vector2(-16, -104), dark, 5.0)
+			ci.draw_colored_polygon(star_pts(p + Vector2(-17, -112), 24.0), dark)
+			ci.draw_colored_polygon(star_pts(p + Vector2(-17, -112), 17.0), Color("ffd84a"))
+		21:  # umbrella
+			ci.draw_line(p + Vector2(0, 6), p + Vector2(0, -78), dark, 6.0)
+			var top := PackedVector2Array()
+			var inner := PackedVector2Array()
+			for i in 13:
+				var a := PI + PI * i / 12.0
+				top.append(p + Vector2(0, -52) + Vector2(cos(a) * 82.0, sin(a) * 50.0))
+				inner.append(p + Vector2(0, -54) + Vector2(cos(a) * 76.0, sin(a) * 44.0))
+			ci.draw_colored_polygon(top, dark)
+			ci.draw_colored_polygon(inner, Color("ff5fa2"))
+			for sx in [-1.0, 0.0, 1.0]:
+				ci.draw_line(p + Vector2(0, -98), p + Vector2(sx * 40, -56), Color("ffd9ec"), 3.0)
+		22:  # bow
+			for sx in [-1.0, 1.0]:
+				ci.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -22), p + Vector2(sx * 58, -56), p + Vector2(sx * 58, 10)]), dark)
+				ci.draw_colored_polygon(PackedVector2Array([p + Vector2(sx * 8, -22), p + Vector2(sx * 52, -46), p + Vector2(sx * 52, 2)]), Color("ff5fa2"))
+			ci.draw_circle(p + Vector2(0, -22), 17.0, dark)
+			ci.draw_circle(p + Vector2(0, -22), 12.0, Color("ff9ec4"))
+		23:  # periscope
+			ci.draw_rect(Rect2(p + Vector2(-12, -88), Vector2(24, 94)), dark)
+			ci.draw_rect(Rect2(p + Vector2(-12, -88), Vector2(52, 28)), dark)
+			ci.draw_rect(Rect2(p + Vector2(-7, -83), Vector2(14, 86)), Color("5fcf5a"))
+			ci.draw_rect(Rect2(p + Vector2(-7, -83), Vector2(40, 18)), Color("5fcf5a"))
+			ci.draw_circle(p + Vector2(38, -74), 13.0, dark)
+			ci.draw_circle(p + Vector2(38, -74), 8.0, Color("8fd3ff"))
+		24:  # little wagon with a teddy
+			ci.draw_line(p + Vector2(6, 16), p + Vector2(-30, 16), dark, 6.0)
+			ci.draw_circle(p + Vector2(-78, -22), 20.0, Color("a8703a"))
+			ci.draw_circle(p + Vector2(-94, -38), 8.0, Color("a8703a"))
+			ci.draw_circle(p + Vector2(-62, -38), 8.0, Color("a8703a"))
+			ci.draw_circle(p + Vector2(-84, -25), 3.0, dark)
+			ci.draw_circle(p + Vector2(-71, -25), 3.0, dark)
+			ci.draw_circle(p + Vector2(-77, -16), 5.0, Color("f5e6d0"))
+			ci.draw_rect(Rect2(p + Vector2(-128, -8), Vector2(100, 40)), dark)
+			ci.draw_rect(Rect2(p + Vector2(-123, -3), Vector2(90, 30)), Color("ff4d4d"))
+			for x in [-106.0, -52.0]:
+				ci.draw_circle(p + Vector2(x, 36), 16.0, dark)
+				ci.draw_circle(p + Vector2(x, 36), 7.0, Color("ffe14a"))
+
 
 static func ellipse_pts(c: Vector2, rx: float, ry: float, n := 24) -> PackedVector2Array:
 	var pts := PackedVector2Array()
@@ -136,6 +225,27 @@ static func shape(shape_name: String) -> PackedVector2Array:
 	return pts
 
 
+## A stamp as one or more outlines (some stamps, like the paw, are made of several blobs).
+static func shape_parts(shape_name: String) -> Array:
+	match shape_name:
+		"diamond":
+			return [PackedVector2Array([Vector2(0, -1), Vector2(0.72, 0), Vector2(0, 1), Vector2(-0.72, 0)])]
+		"paw":
+			var out := [ellipse_pts(Vector2(0, 0.38), 0.56, 0.46)]
+			for q in [Vector2(-0.66, -0.12), Vector2(-0.25, -0.6), Vector2(0.25, -0.6), Vector2(0.66, -0.12)]:
+				out.append(ellipse_pts(q, 0.22, 0.27, 16))
+			return out
+		"cloud":
+			return [ellipse_pts(Vector2(-0.5, 0.15), 0.42, 0.4), ellipse_pts(Vector2(0, -0.15), 0.5, 0.5), ellipse_pts(Vector2(0.5, 0.15), 0.42, 0.4), ellipse_pts(Vector2(0, 0.3), 0.7, 0.26)]
+		"crown":
+			return [PackedVector2Array([Vector2(-0.85, 0.7), Vector2(-1, -0.5), Vector2(-0.45, 0.05), Vector2(0, -0.8), Vector2(0.45, 0.05), Vector2(1, -0.5), Vector2(0.85, 0.7)])]
+		"butterfly":
+			return [ellipse_pts(Vector2(-0.5, -0.3), 0.46, 0.5), ellipse_pts(Vector2(0.5, -0.3), 0.46, 0.5), ellipse_pts(Vector2(-0.4, 0.48), 0.33, 0.36), ellipse_pts(Vector2(0.4, 0.48), 0.33, 0.36), ellipse_pts(Vector2(0, 0.05), 0.11, 0.75, 16)]
+		"sun":
+			return [star_pts(Vector2.ZERO, 1.0, 12, 0.72)]
+	return [shape(shape_name)]
+
+
 static func scaled(pts: PackedVector2Array, c: Vector2, s: float) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	for p in pts:
@@ -149,8 +259,45 @@ static func wheel(ci: CanvasItem, c: Vector2, r: float, type: int, ang := 0.0) -
 		for i in 12:
 			var a := ang + TAU * i / 12
 			ci.draw_circle(c + Vector2(cos(a), sin(a)) * r, r * 0.2, tire)
+	if type == 5:
+		for i in 9:
+			var a := ang + TAU * i / 9
+			var d := Vector2(cos(a), sin(a))
+			var side := Vector2(-d.y, d.x)
+			ci.draw_colored_polygon(PackedVector2Array([c + d * r * 0.9 - side * r * 0.17, c + d * r * 1.3, c + d * r * 0.9 + side * r * 0.17]), Color("fff2c8"))
 	ci.draw_circle(c, r, tire)
 	match type:
+		4:  # rainbow wheel
+			var cols := [Color("ff4d4d"), Color("ffa23a"), Color("ffe14a"), Color("5fcf5a"), Color("4aa8ff"), Color("a779e9")]
+			for i in 6:
+				var wedge := PackedVector2Array([c])
+				for k in 5:
+					var a := ang + TAU * (i + k / 4.0) / 6
+					wedge.append(c + Vector2(cos(a), sin(a)) * r * 0.68)
+				ci.draw_colored_polygon(wedge, cols[i])
+			ci.draw_circle(c, r * 0.18, Color.WHITE)
+		5:  # dino claw wheel
+			ci.draw_circle(c, r * 0.62, Color("46b877"))
+			for i in 5:
+				var a := ang + TAU * i / 5
+				ci.draw_circle(c + Vector2(cos(a), sin(a)) * r * 0.36, r * 0.11, Color("2f8a54"))
+			ci.draw_circle(c, r * 0.17, Color("ff8a2a"))
+		6:  # googly eye wheel
+			ci.draw_circle(c, r * 0.72, Color.WHITE)
+			var look := c + Vector2(cos(ang), sin(ang)) * r * 0.26
+			ci.draw_circle(look, r * 0.4, Color("4ad3e8"))
+			ci.draw_circle(look, r * 0.22, Color("1c1c22"))
+			ci.draw_circle(look + Vector2(-0.1, -0.1) * r, r * 0.08, Color.WHITE)
+		7:  # donut wheel
+			ci.draw_circle(c, r * 0.76, Color("e8b878"))
+			ci.draw_circle(c, r * 0.64, Color("ff8ac2"))
+			var sprinkle := [Color("ffe14a"), Color("4ad3e8"), Color.WHITE, Color("5fcf5a"), Color("a779e9")]
+			for i in 10:
+				var a := ang + TAU * i / 10 + 0.3 * (i % 3)
+				var q := c + Vector2(cos(a), sin(a)) * r * (0.36 + 0.14 * (i % 2))
+				var d := Vector2(cos(a * 2.3), sin(a * 2.3)) * r * 0.07
+				ci.draw_line(q - d, q + d, sprinkle[i % 5], maxf(2.0, r * 0.07))
+			ci.draw_circle(c, r * 0.2, tire)
 		0:
 			ci.draw_circle(c, r * 0.6, Color("dfe3ec"))
 			for i in 5:
@@ -326,6 +473,30 @@ static func icon(ci: CanvasItem, icon_name: String, r: Rect2, col: Color) -> voi
 			var cols := [Color("ff4d4d"), Color("ffa23a"), Color("ffe14a"), Color("5fcf5a"), Color("4aa8ff"), Color("a779e9")]
 			for i in cols.size():
 				ci.draw_arc(c + Vector2(0, 0.45) * s, s * (0.95 - i * 0.12), PI, TAU, 20, cols[i], s * 0.13)
+		"glow":
+			for i in 8:
+				var a := TAU * i / 8
+				ci.draw_line(c + Vector2(cos(a), sin(a)) * s * 0.62, c + Vector2(cos(a), sin(a)) * s * 0.95, Color("fff4a8"), s * 0.13)
+			ci.draw_circle(c, s * 0.5, Color("fff4a8"))
+			ci.draw_circle(c, s * 0.3, Color.WHITE)
+		"shift":
+			var cols := [Color("ff4d4d"), Color("ffe14a"), Color("5fcf5a"), Color("4aa8ff"), Color("a779e9"), Color("ff7ab8")]
+			for i in 6:
+				var wedge := PackedVector2Array([c])
+				for k in 5:
+					var a := TAU * (i + k / 4.0) / 6
+					wedge.append(c + Vector2(cos(a), sin(a)) * s * 0.9)
+				ci.draw_colored_polygon(wedge, cols[i])
+			ci.draw_circle(c, s * 0.28, Color.WHITE)
+		"pencil":
+			ci.draw_line(c + Vector2(0.65, -0.65) * s, c + Vector2(-0.35, 0.35) * s, Color("ffc02a"), s * 0.34)
+			ci.draw_line(c + Vector2(0.75, -0.75) * s, c + Vector2(0.55, -0.55) * s, Color("ff7ab8"), s * 0.34)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.52, 0.18) * s, c + Vector2(-0.18, 0.52) * s, c + Vector2(-0.8, 0.8) * s]), Color("f5e6d0"))
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.66, 0.5) * s, c + Vector2(-0.5, 0.66) * s, c + Vector2(-0.8, 0.8) * s]), dark)
+		"horn":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.75, -0.25) * s, c + Vector2(-0.3, -0.25) * s, c + Vector2(0.4, -0.75) * s, c + Vector2(0.4, 0.75) * s, c + Vector2(-0.3, 0.25) * s, c + Vector2(-0.75, 0.25) * s]), col)
+			ci.draw_arc(c + Vector2(0.4, 0) * s, s * 0.35, -0.9, 0.9, 8, col, s * 0.12)
+			ci.draw_arc(c + Vector2(0.4, 0) * s, s * 0.6, -0.9, 0.9, 10, col, s * 0.12)
 		"glitter":
 			ci.draw_colored_polygon(star_pts(c + Vector2(-0.2, 0.1) * s, s * 0.65, 4, 0.3), Color("ffe14a"))
 			ci.draw_colored_polygon(star_pts(c + Vector2(0.5, -0.5) * s, s * 0.35, 4, 0.3), Color.WHITE)

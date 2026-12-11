@@ -17,6 +17,8 @@ var cursor_enabled := true
 var back_button: Button  # the current screen's back or home button, so a controller can press it
 var dev_gas := false
 var dev_tab := ""
+var dev_page := 0
+var dev_wear: Array = []  # dev: add-ons to put on the car (a number over 99 picks wheel type n - 100)
 
 var stars := 0
 var unlocked := {}
@@ -38,11 +40,15 @@ var colors: Array[Color] = [
 ]
 
 var bodies: Array = []
-var wheels := [{"cost": 0}, {"cost": 0}, {"cost": 10}, {"cost": 20}]
+var wheels := [{"cost": 0}, {"cost": 0}, {"cost": 10}, {"cost": 20}, {"cost": 10}, {"cost": 15}, {"cost": 15}, {"cost": 20}]
 var drivers := [{"cost": 0}, {"cost": 0}, {"cost": 10}, {"cost": 20}, {"cost": 0}]  # cat, frog, dino, alien, dog
 var driver_order := [0, 4, 2, 1, 3]  # shown as cat, dog, dinosaur, frog, alien
-var extras := [{"cost": 0}, {"cost": 0}, {"cost": 5}, {"cost": 5}, {"cost": 10}, {"cost": 10}, {"cost": 15}, {"cost": 15}, {"cost": 10}, {"cost": 5}, {"cost": 10}, {"cost": 15}, {"cost": 5}]
-var stamps := ["star", "heart", "flower", "bolt", "moon", "dot"]
+var extras := [{"cost": 0}, {"cost": 0}, {"cost": 5}, {"cost": 5}, {"cost": 10}, {"cost": 10}, {"cost": 15}, {"cost": 15}, {"cost": 10}, {"cost": 5}, {"cost": 10}, {"cost": 15}, {"cost": 5},
+	{"cost": 5}, {"cost": 10}, {"cost": 10}, {"cost": 5}, {"cost": 15}, {"cost": 15}, {"cost": 10}, {"cost": 5}, {"cost": 10}, {"cost": 5}, {"cost": 10}, {"cost": 20}]
+var stamps := ["star", "heart", "flower", "bolt", "moon", "dot", "diamond", "paw", "cloud", "crown", "butterfly", "sun"]
+const STICKER_SLOTS := 8
+const STICKER_SIZE := 160
+var stickers: Array = []  # her own drawn stickers: an Image, or null for an empty slot
 
 var tracks := [
 	{
@@ -129,6 +135,27 @@ var tracks := [
 func _ready() -> void:
 	_build_bodies()
 	load_game()
+	_load_stickers()
+
+
+func sticker_path(slot: int) -> String:
+	return "user://stickers/%d.png" % slot
+
+
+func _load_stickers() -> void:
+	stickers.resize(STICKER_SLOTS)
+	for i in STICKER_SLOTS:
+		if FileAccess.file_exists(sticker_path(i)):
+			var img := Image.load_from_file(sticker_path(i))
+			if img and img.get_width() == STICKER_SIZE and img.get_height() == STICKER_SIZE:
+				img.convert(Image.FORMAT_RGBA8)
+				stickers[i] = img
+
+
+func save_sticker(slot: int, img: Image) -> void:
+	stickers[slot] = img
+	DirAccess.make_dir_recursive_absolute("user://stickers")
+	img.save_png(sticker_path(slot))
 
 
 func _build_bodies() -> void:
@@ -282,8 +309,9 @@ func p2_car() -> CarDesign:
 
 func delete_car(index: int) -> void:
 	var c := cars[index]
-	if FileAccess.file_exists(c.paint_path()):
-		DirAccess.remove_absolute(c.paint_path())
+	for path in [c.paint_path(), c.fx_path()]:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
 	cars.remove_at(index)
 	if current >= index and current > 0:
 		current -= 1

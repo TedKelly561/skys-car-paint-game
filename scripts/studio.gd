@@ -9,7 +9,15 @@ const MAX_UNDO := 6
 
 var design: CarDesign
 var car: CarVisual
-var tool := "brush"  # "brush", "eraser" or "stamp"
+var tool := "brush"  # "brush", "eraser", "stamp" or "sticker" (one of her own drawings)
+var magic := ""  # "", "glow" or "shift" (color-changing): magic paint on top of the color
+var sticker_sel := -1
+var pad: StickerPad  # the sticker drawing pad, while it is open
+var page := 0
+const PER_ROW := 12
+const PEN_SLOT := 100
+var sticker_tex := {}
+var fx_solids := {}
 var stamp_shape := "star"
 var brush_size := 52
 var color := Color("ff4d4d")
@@ -21,7 +29,7 @@ var glitter := false
 var hue := 0.0
 var painting := false
 var last := Vector2.ZERO
-var undo: Array[Image] = []
+var undo: Array = []  # each entry: [paint image, magic image]
 var masks := {}
 var solids := {}
 
@@ -32,10 +40,12 @@ var part_buttons := {}  # part number -> button, for the open tab
 var tab := "body"
 var tab_buttons := {}
 var part_holder: Control
-const TAB_ICON := {"body": 0, "wheel": 0, "driver": 0, "extra": 1}
+const TAB_ICON := {"body": 0, "wheel": 0, "driver": 0, "extra": 1, "stamp": 0, "sticker": PEN_SLOT}
 var eraser_button: IconButton
 var rainbow_button: IconButton
 var glitter_button: IconButton
+var glow_button: IconButton
+var shift_button: IconButton
 
 
 func _ready() -> void:
@@ -91,7 +101,7 @@ func _ready() -> void:
 		var sz: int = BRUSH_SIZES[i]
 		b.pressed.connect(func() -> void:
 			brush_size = sz
-			if tool == "stamp":
+			if tool in ["stamp", "sticker"]:
 				tool = "brush"
 			_refresh())
 		size_buttons.append(b)
@@ -113,30 +123,24 @@ func _ready() -> void:
 		if tool == "eraser":
 			tool = "brush"
 		_refresh())
-	for i in Game.stamps.size():
-		var b := _button(Vector2(rx[(i + 1) % 2], 364 + ((i + 1) / 2) * 78), Vector2(70, 70), Color("7a5ab8"))
-		var shape_name: String = Game.stamps[i]
-		var pts := Draw.shape(shape_name)
-		b.draw_fn = func(ci: CanvasItem, r: Rect2) -> void:
-			ci.draw_colored_polygon(Draw.scaled(pts, r.get_center(), 22.0), Color.WHITE)
-		b.pressed.connect(func() -> void:
-			tool = "stamp"
-			stamp_shape = shape_name
-			_refresh())
-		stamp_buttons.append(b)
+	glow_button = _button(Vector2(rx[1], 364), Vector2(70, 70), Color("3a3a5a"), "glow")
+	glow_button.pressed.connect(func() -> void: _set_magic("glow"))
+	shift_button = _button(Vector2(rx[0], 442), Vector2(70, 70), Color("3a3a5a"), "shift")
+	shift_button.pressed.connect(func() -> void: _set_magic("shift"))
 
-	# parts, bottom row: four tabs (bodies, wheels, drivers, add-ons) and the parts for the open tab
-	var kinds := ["body", "wheel", "driver", "extra"]
+	# bottom row: six tabs (bodies, wheels, drivers, add-ons, stamps, her own stickers) and the things in the open tab
+	var kinds := ["body", "wheel", "driver", "extra", "stamp", "sticker"]
 	for i in kinds.size():
-		var b := _button(Vector2(10 + (i % 2) * 58, 692 + (i / 2) * 54), Vector2(54, 50), Color("5a6a9a"))
+		var b := _button(Vector2(8 + (i % 3) * 62, 692 + (i / 3) * 54), Vector2(58, 50), Color("5a6a9a"))
 		var k: String = kinds[i]
-		b.draw_fn = func(ci: CanvasItem, r: Rect2) -> void: _draw_part(ci, r.grow(-4), k, TAB_ICON[k])
+		b.draw_fn = func(ci: CanvasItem, r: Rect2) -> void: _draw_part(ci, r.grow(-4), k, TAB_ICON[k], true)
 		b.pressed.connect(func() -> void:
 			tab = k
+			page = 0
 			_build_parts())
 		tab_buttons[k] = b
 	if Game.dev_tab != "":
-		tab = Game.dev_tab
+		tab = "sticker" if Game.dev_tab == "pad" else Game.dev_tab
 	_build_parts()
 	_refresh()
 	if Game.dev_gas:
@@ -154,11 +158,44 @@ func _dev_demo() -> void:
 		_stroke_to(Vector2(40 + i * 19, 250 + sin(i * 0.5) * 40))
 	painting = false
 	rainbow = false
+	glitter = false
+	# a glowing stripe and a color-changing stripe
+	color = Color("ffe14a")
+	magic = "glow"
+	_begin(Vector2(60, 300))
+	_stroke_to(Vector2(760, 300))
+	painting = false
+	color = Color("ff4d4d")
+	magic = "shift"
+	_begin(Vector2(60, 235))
+	_stroke_to(Vector2(760, 235))
+	painting = false
+	magic = ""
 	tool = "stamp"
 	for i in Game.stamps.size():
 		color = Game.colors[(i * 2 + 2) % Game.colors.size()]
 		stamp_shape = Game.stamps[i]
-		_begin(Vector2(120 + i * 115, 150 + (i % 2) * 190))
+		_begin(Vector2(90 + (i % 6) * 125, 70 + (i / 6) * 110))
+	# draw a sticker on the pad and stamp it
+	_open_pad(0)
+	color = Color("ff7ab8")
+	tool = "brush"
+	pad.dab_line(Vector2(30, 80), Vector2(130, 80))
+	pad.dab_line(Vector2(80, 30), Vector2(80, 130))
+	color = Color("4ad3e8")
+	pad.dab_line(Vector2(40, 40), Vector2(120, 120))
+	if Game.dev_tab != "pad":
+		pad.finish()
+		_begin(Vector2(700, 250))
+		tab = Game.dev_tab if Game.dev_tab != "" else "body"
+		page = Game.dev_page
+		for e: int in Game.dev_wear:
+			if e >= 100:
+				design.wheel = e - 100
+			else:
+				design.extras.append(e)
+		car.rebuild()
+		_build_parts()
 	_refresh()
 
 
@@ -179,15 +216,35 @@ func _build_parts() -> void:
 			order = Game.driver_order
 		"extra":
 			order = range(Game.extras.size())
-	for n in order.size():
-		var idx: int = order[n]
+		"stamp":
+			order = range(Game.stamps.size())
+		"sticker":
+			order = range(Game.STICKER_SLOTS)
+			order.append(PEN_SLOT)
+	# more things than fit in one row: show a page at a time, with an arrow to the next page
+	var per := PER_ROW
+	var pages := 1
+	if order.size() > PER_ROW:
+		per = PER_ROW - 1
+		pages = ceili(order.size() / float(per))
+	page = page % pages
+	var shown := order.slice(page * per, page * per + per)
+	for n in shown.size():
+		var idx: int = shown[n]
 		var b := IconButton.make(Vector2(82, 82), Color("f2f2f7"))
-		b.position = Vector2(134 + n * 88, 702)
+		b.position = Vector2(202 + n * 88, 702)
 		var k := tab
 		b.draw_fn = func(ci: CanvasItem, r: Rect2) -> void: _draw_part(ci, r, k, idx)
 		b.pressed.connect(func() -> void: _pick_part(k, idx))
 		part_holder.add_child(b)
 		part_buttons[idx] = b
+	if pages > 1:
+		var more := IconButton.make(Vector2(82, 82), Color("ff8a2a"), "next")
+		more.position = Vector2(202 + (PER_ROW - 1) * 88, 702)
+		more.pressed.connect(func() -> void:
+			page += 1
+			_build_parts())
+		part_holder.add_child(more)
 	_refresh()
 
 
@@ -208,10 +265,20 @@ func _draw() -> void:
 	draw_rect(Rect2(0, 686, 1280, 114), Color("3a3f55"))
 
 
-func _draw_part(ci: CanvasItem, r: Rect2, kind: String, idx: int) -> void:
+func _draw_part(ci: CanvasItem, r: Rect2, kind: String, idx: int, on_tab := false) -> void:
 	var c := r.get_center()
 	var f := r.size.x / 82.0
 	match kind:
+		"stamp":
+			for pts: PackedVector2Array in Draw.shape_parts(Game.stamps[idx]):
+				ci.draw_colored_polygon(Draw.scaled(pts, c, 27.0 * f), Color.WHITE if on_tab else Color("7a5ab8"))
+		"sticker":
+			if idx == PEN_SLOT:
+				Draw.icon(ci, "pencil", r.grow(-14 * f), Color.WHITE)
+			elif Game.stickers[idx] != null:
+				ci.draw_texture_rect(_sticker_texture(idx), r.grow(-7), false)
+			else:
+				Draw.icon(ci, "plus", r.grow(-24), Color("b9bfd0"))
 		"body":
 			var pts := PackedVector2Array()
 			for p: Vector2 in Game.bodies[idx].poly:
@@ -228,8 +295,9 @@ func _draw_part(ci: CanvasItem, r: Rect2, kind: String, idx: int) -> void:
 				ci.draw_arc(c, 20.0 * f, 0.0, TAU, 24, Color("9aa0ad"), 5.0)
 				ci.draw_line(c + Vector2(-14, 14) * f, c + Vector2(14, -14) * f, Color("9aa0ad"), 5.0)
 			else:
-				var offs := [Vector2.ZERO, Vector2(8, 22), Vector2(0, 14), Vector2(40, 46), Vector2(44, 0), Vector2(-20, 10), Vector2(0, 18), Vector2(44, 46), Vector2(0, 30), Vector2(0, 20), Vector2(6, 24), Vector2(60, 4), Vector2(6, 84)]
-				var sc := (0.42 if idx in [10, 11, 12] else 0.62) * f
+				var offs := [Vector2.ZERO, Vector2(8, 22), Vector2(0, 14), Vector2(40, 46), Vector2(44, 0), Vector2(-20, 10), Vector2(0, 18), Vector2(44, 46), Vector2(0, 30), Vector2(0, 20), Vector2(6, 24), Vector2(60, 4), Vector2(6, 84),
+					Vector2(0, 24), Vector2(22, 50), Vector2(8, 40), Vector2(0, 46), Vector2(-2, 46), Vector2(-16, 8), Vector2(0, 34), Vector2(16, 62), Vector2(0, 48), Vector2(0, 22), Vector2(-10, 42), Vector2(70, -8)]
+				var sc := (0.42 if idx in [10, 11, 12, 19, 20, 21, 24] else 0.62) * f
 				ci.draw_set_transform(c, 0.0, Vector2(sc, sc))
 				Draw.extra(ci, idx, offs[idx])
 				ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -247,24 +315,87 @@ func _refresh() -> void:
 	for i in color_buttons.size():
 		color_buttons[i].selected = not rainbow and tool != "eraser" and Game.colors[i] == base_color
 	for i in size_buttons.size():
-		size_buttons[i].selected = tool != "stamp" and BRUSH_SIZES[i] == brush_size
-	for i in stamp_buttons.size():
-		stamp_buttons[i].selected = tool == "stamp" and Game.stamps[i] == stamp_shape
+		size_buttons[i].selected = tool not in ["stamp", "sticker"] and BRUSH_SIZES[i] == brush_size
 	eraser_button.selected = tool == "eraser"
 	rainbow_button.selected = rainbow
 	glitter_button.selected = glitter
+	glow_button.selected = magic == "glow"
+	shift_button.selected = magic == "shift"
 	for k in tab_buttons:
 		tab_buttons[k].selected = k == tab
 	for idx: int in part_buttons:
 		var b: IconButton = part_buttons[idx]
-		if tab == "extra":
-			b.selected = design.extras.has(idx) or (idx == 0 and design.extras.is_empty())
-		else:
-			b.selected = design.get(tab) == idx
+		match tab:
+			"extra":
+				b.selected = design.extras.has(idx) or (idx == 0 and design.extras.is_empty())
+			"stamp":
+				b.selected = tool == "stamp" and Game.stamps[idx] == stamp_shape
+			"sticker":
+				b.selected = tool == "sticker" and sticker_sel == idx
+			_:
+				b.selected = design.get(tab) == idx
+		b.queue_redraw()
 		b.cost = 0 if Game.is_unlocked(tab, idx) else Game.cost_of(tab, idx)
 
 
+func _set_magic(kind: String) -> void:
+	magic = "" if magic == kind else kind
+	if tool == "eraser":
+		tool = "brush"
+	_refresh()
+
+
+func _sticker_texture(idx: int) -> ImageTexture:
+	if not sticker_tex.has(idx):
+		sticker_tex[idx] = ImageTexture.create_from_image(Game.stickers[idx])
+	return sticker_tex[idx]
+
+
+func _open_pad(slot: int) -> void:
+	if pad:
+		pad.finish()
+	pad = StickerPad.new(self, slot)
+	add_child(pad)
+	car.visible = false
+	if tool in ["sticker", "eraser"]:
+		tool = "brush"
+	_refresh()
+
+
+## Called by the pad when she taps the check mark.
+func pad_closed(slot: int, has_drawing: bool) -> void:
+	pad = null
+	car.visible = true
+	sticker_tex.erase(slot)
+	if has_drawing:
+		tool = "sticker"
+		sticker_sel = slot
+	elif tool == "sticker" and sticker_sel == slot:
+		tool = "brush"
+	tab = "sticker"
+	_build_parts()
+
+
 func _pick_part(kind: String, idx: int) -> void:
+	if kind == "stamp":
+		tool = "stamp"
+		stamp_shape = Game.stamps[idx]
+		_refresh()
+		return
+	if kind == "sticker":
+		if idx == PEN_SLOT:
+			# the pencil: change the sticker she has picked, or start a new one
+			var slot := sticker_sel if tool == "sticker" else Game.stickers.find(null)
+			_open_pad(maxi(slot, 0))
+		elif Game.stickers[idx] == null:
+			_open_pad(idx)
+		else:
+			if pad:
+				pad.finish()
+			tool = "sticker"
+			sticker_sel = idx
+			_refresh()
+		return
 	if not Game.is_unlocked(kind, idx) and not Game.try_buy(kind, idx):
 		return
 	if kind == "extra":
@@ -283,6 +414,8 @@ func _pick_part(kind: String, idx: int) -> void:
 
 
 func _leave(target: String) -> void:
+	if pad:
+		pad.finish()
 	_autosave()
 	Game.goto(target)
 
@@ -301,6 +434,8 @@ func _notification(what: int) -> void:
 # ---- painting ----
 
 func _gui_input(event: InputEvent) -> void:
+	if pad:
+		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			_begin(car.to_paint(event.position))
@@ -320,6 +455,10 @@ func _begin(p: Vector2) -> void:
 		_stamp(p, stamp_shape, STAMP_SIZE, _next_color(40.0))
 		if glitter:
 			_sparkles(p, STAMP_SIZE * 0.4, 10)
+		Sfx.play("tap")
+		_autosave.call_deferred()
+	elif tool == "sticker" and sticker_sel >= 0 and Game.stickers[sticker_sel] != null:
+		_stamp_sticker(p)
 		Sfx.play("tap")
 		_autosave.call_deferred()
 	else:
@@ -358,6 +497,18 @@ func _next_color(moved: float) -> Color:
 	return color
 
 
+## What the stroke writes on the magic map: glow, color-changing, or plain (which paints over magic).
+func _fx_color() -> Color:
+	if tool != "eraser":
+		if magic == "glow":
+			design.magic = true
+			return Color(1, 0, 0, 1)
+		if magic == "shift":
+			design.magic = true
+			return Color(0, 1, 0, 1)
+	return Color.BLACK
+
+
 func _sparkles(p: Vector2, radius: float, count: int) -> void:
 	design.glitter = true
 	for i in count:
@@ -367,16 +518,36 @@ func _sparkles(p: Vector2, radius: float, count: int) -> void:
 		design.paint.fill_rect(Rect2i(int(q.x), int(q.y), s, s), c)
 
 
+func solid(cache: Dictionary, sz: int, col: Color) -> Image:
+	if not cache.has(sz):
+		cache[sz] = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var img: Image = cache[sz]
+	img.fill(col)
+	return img
+
+
 func _stamp(p: Vector2, shape_name: String, sz: int, col: Color) -> void:
-	var mask := _mask(shape_name, sz)
-	if not solids.has(sz):
-		solids[sz] = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
-	var solid: Image = solids[sz]
-	solid.fill(col)
-	design.paint.blend_rect_mask(solid, mask, Rect2i(0, 0, sz, sz), Vector2i(p) - Vector2i(sz / 2, sz / 2))
+	var m := mask(shape_name, sz)
+	var rect := Rect2i(0, 0, sz, sz)
+	var dst := Vector2i(p) - Vector2i(sz / 2, sz / 2)
+	design.paint.blend_rect_mask(solid(solids, sz, col), m, rect, dst)
+	var fx_col := _fx_color()
+	if design.magic:
+		design.fx.blend_rect_mask(solid(fx_solids, sz, fx_col), m, rect, dst)
 
 
-func _mask(shape_name: String, sz: int) -> Image:
+func _stamp_sticker(p: Vector2) -> void:
+	var img: Image = Game.stickers[sticker_sel]
+	var n := Game.STICKER_SIZE
+	var rect := Rect2i(0, 0, n, n)
+	var dst := Vector2i(p) - Vector2i(n / 2, n / 2)
+	design.paint.blend_rect(img, rect, dst)
+	var fx_col := _fx_color()
+	if design.magic:
+		design.fx.blend_rect_mask(solid(fx_solids, n, fx_col), img, rect, dst)
+
+
+func mask(shape_name: String, sz: int) -> Image:
 	var key := "%s%d" % [shape_name, sz]
 	if masks.has(key):
 		return masks[key]
@@ -388,16 +559,23 @@ func _mask(shape_name: String, sz: int) -> Image:
 				if Vector2(x + 0.5 - half, y + 0.5 - half).length() <= half:
 					img.set_pixel(x, y, Color.WHITE)
 	else:
-		var pts := Draw.scaled(Draw.shape(shape_name), Vector2(half, half), half * 0.96)
+		var parts: Array = []
+		for pts: PackedVector2Array in Draw.shape_parts(shape_name):
+			parts.append(Draw.scaled(pts, Vector2(half, half), half * 0.96))
 		for y in sz:
 			for x in sz:
-				if Geometry2D.is_point_in_polygon(Vector2(x + 0.5, y + 0.5), pts):
-					img.set_pixel(x, y, Color.WHITE)
+				for pts: PackedVector2Array in parts:
+					if Geometry2D.is_point_in_polygon(Vector2(x + 0.5, y + 0.5), pts):
+						img.set_pixel(x, y, Color.WHITE)
+						break
 	masks[key] = img
 	return img
 
 
 func _fill() -> void:
+	if pad:
+		pad.fill(color)
+		return
 	_push_undo()
 	if rainbow:
 		design.rainbow = true
@@ -407,24 +585,171 @@ func _fill() -> void:
 			design.paint.fill_rect(Rect2i(i * w, 0, w, CarDesign.PAINT_H), Color.from_hsv(float(i) / stripes, 0.8, 1.0))
 	else:
 		design.paint.fill(color)
+	var was_eraser := tool == "eraser"
+	if was_eraser:
+		tool = "brush"
+	var fx_col := _fx_color()
+	if design.magic:
+		design.fx.fill(fx_col)
 	if glitter:
 		for i in 60:
 			_sparkles(Vector2(randf() * CarDesign.PAINT_W, randf() * CarDesign.PAINT_H), 40.0, 6)
 	car.refresh_paint()
+	_refresh()
 	_autosave()
 
 
 func _push_undo() -> void:
 	var copy := Image.new()
 	copy.copy_from(design.paint)
-	undo.append(copy)
+	var fx_copy: Image = null
+	if design.magic:
+		fx_copy = Image.new()
+		fx_copy.copy_from(design.fx)
+	undo.append([copy, fx_copy])
 	if undo.size() > MAX_UNDO:
 		undo.pop_front()
 
 
 func _undo() -> void:
+	if pad:
+		pad.undo()
+		return
 	if undo.is_empty():
 		return
-	design.paint.copy_from(undo.pop_back())
+	var entry: Array = undo.pop_back()
+	design.paint.copy_from(entry[0])
+	if entry[1] != null:
+		design.fx.copy_from(entry[1])
+	elif design.magic:
+		design.fx.fill(Color.BLACK)
 	car.refresh_paint()
 	_autosave()
+
+
+## The sticker pad: a big square where she draws her own sticker with the same colors and brushes.
+class StickerPad extends Control:
+	const ORIGIN := Vector2(40, 20)
+	const ZOOM := 3.0
+	var studio: Control
+	var slot := 0
+	var img: Image
+	var tex: ImageTexture
+	var drawing := false
+	var last := Vector2.ZERO
+	var undo_stack: Array[Image] = []
+	var small_solids := {}
+
+	func _init(st: Control, slot_index: int) -> void:
+		studio = st
+		slot = slot_index
+		position = Vector2(360, 106)
+		size = Vector2(560, 576)
+		var n := Game.STICKER_SIZE
+		img = Image.create(n, n, false, Image.FORMAT_RGBA8)
+		if Game.stickers[slot] != null:
+			img.copy_from(Game.stickers[slot])
+		tex = ImageTexture.create_from_image(img)
+		var trash := IconButton.make(Vector2(120, 56), Color("e85a5a"), "trash")
+		trash.position = Vector2(40, 510)
+		trash.pressed.connect(func() -> void:
+			_snapshot()
+			img.fill(Color(0, 0, 0, 0))
+			tex.update(img))
+		add_child(trash)
+		var done := IconButton.make(Vector2(160, 56), Color("3fbf5a"), "check")
+		done.position = Vector2(360, 510)
+		done.pressed.connect(finish)
+		add_child(done)
+
+	func _draw() -> void:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color("f2f2f7")
+		sb.set_corner_radius_all(28)
+		sb.set_border_width_all(6)
+		sb.border_color = Color("7a5ab8")
+		sb.shadow_color = Color(0, 0, 0, 0.3)
+		sb.shadow_size = 12
+		draw_style_box(sb, Rect2(Vector2.ZERO, size))
+		var side := Game.STICKER_SIZE * ZOOM
+		for y in 8:
+			for x in 8:
+				draw_rect(Rect2(ORIGIN + Vector2(x, y) * side / 8.0, Vector2(side, side) / 8.0), Color("ffffff") if (x + y) % 2 == 0 else Color("e4e6ee"))
+		draw_texture_rect(tex, Rect2(ORIGIN, Vector2(side, side)), false)
+		draw_rect(Rect2(ORIGIN, Vector2(side, side)), Color("26262e"), false, 4.0)
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				var q: Vector2 = (event.position - ORIGIN) / ZOOM
+				if Rect2(-10, -10, Game.STICKER_SIZE + 20, Game.STICKER_SIZE + 20).has_point(q):
+					_snapshot()
+					if studio.tool == "stamp":
+						_put(q, studio.stamp_shape, 76)
+					else:
+						drawing = true
+						last = q
+						_put(q, "dot", _brush())
+					_changed()
+			else:
+				drawing = false
+		elif event is InputEventMouseMotion and drawing:
+			dab_line(last, (event.position - ORIGIN) / ZOOM)
+
+	func _brush() -> int:
+		return maxi(6, int(studio.brush_size / ZOOM))
+
+	func dab_line(from: Vector2, to: Vector2) -> void:
+		var sz := _brush()
+		var n := maxi(1, int(from.distance_to(to) / maxf(2.0, sz * 0.25)))
+		for i in range(1, n + 1):
+			_put(from.lerp(to, float(i) / n), "dot", sz)
+		last = to
+		_changed()
+
+	func _put(q: Vector2, shape_name: String, sz: int) -> void:
+		var m: Image = studio.mask(shape_name, sz)
+		var dst := Vector2i(q) - Vector2i(sz / 2, sz / 2)
+		if studio.tool == "eraser":
+			for y in sz:
+				for x in sz:
+					var t := dst + Vector2i(x, y)
+					if m.get_pixel(x, y).a > 0.5 and t.x >= 0 and t.y >= 0 and t.x < img.get_width() and t.y < img.get_height():
+						img.set_pixelv(t, Color(0, 0, 0, 0))
+		else:
+			var col: Color = studio._next_color(3.0)
+			img.blend_rect_mask(studio.solid(small_solids, sz, col), m, Rect2i(0, 0, sz, sz), dst)
+
+	func fill(col: Color) -> void:
+		_snapshot()
+		img.fill(col)
+		_changed()
+
+	func undo() -> void:
+		if undo_stack.is_empty():
+			return
+		img.copy_from(undo_stack.pop_back())
+		_changed()
+
+	func _snapshot() -> void:
+		var copy := Image.new()
+		copy.copy_from(img)
+		undo_stack.append(copy)
+		if undo_stack.size() > 6:
+			undo_stack.pop_front()
+
+	func _changed() -> void:
+		tex.update(img)
+		queue_redraw()
+
+	## Saves the sticker (or empties the slot if nothing is drawn) and closes the pad.
+	func finish() -> void:
+		var has_drawing := not img.is_invisible()
+		if has_drawing:
+			Game.save_sticker(slot, img)
+		else:
+			Game.stickers[slot] = null
+			if FileAccess.file_exists(Game.sticker_path(slot)):
+				DirAccess.remove_absolute(Game.sticker_path(slot))
+		queue_free()
+		studio.pad_closed(slot, has_drawing)
