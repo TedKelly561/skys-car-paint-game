@@ -9,6 +9,8 @@ const SCREENS := {
 	"tracks": "res://scripts/track_select.gd",
 	"race": "res://scripts/race.gd",
 	"builder": "res://scripts/builder.gd",
+	"race3d": "res://scripts/race3d.gd",
+	"show3d": "res://scripts/show3d.gd",
 }
 
 var main: Node
@@ -24,6 +26,7 @@ var cars: Array[CarDesign] = []
 var current := 0
 var p2_id := ""
 var players := 1
+var mode3d := false  # race on the 3D road instead of the side-view track
 var track_index := 0  # 0-12 are the built-in worlds, 100+ are her own tracks
 var custom_slot := 0
 var custom_tracks: Array = []  # each: {"pieces": [...], "world": int, "mode": int}

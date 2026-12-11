@@ -19,6 +19,13 @@ func _ready() -> void:
 		Game.save_game()
 		Game.goto("menu"))
 	add_child(back)
+	var show := IconButton.make(Vector2(150, 90), Color("ff8a2a"), "", "3D")
+	show.label_size = 48
+	show.position = Vector2(130, 20)
+	show.pressed.connect(func() -> void:
+		Game.save_game()
+		Game.goto("show3d"))
+	add_child(show)
 	var counter := Game.star_counter()
 	counter.position = Vector2(1070, 30)
 	add_child(counter)
