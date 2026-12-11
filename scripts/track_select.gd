@@ -2,6 +2,7 @@ extends Control
 ## Pick a world and one or two players.
 
 var p_buttons: Array[IconButton] = []
+var d_buttons: Array[IconButton] = []  # side-view tracks or the 3D road
 
 
 func _ready() -> void:
@@ -22,6 +23,17 @@ func _ready() -> void:
 		add_child(b)
 		p_buttons.append(b)
 
+	for i in 2:
+		var b := IconButton.make(Vector2(150, 90), Color("ff8a2a") if i == 1 else Color("5a6a9a"), "", "2D" if i == 0 else "3D")
+		b.label_size = 48
+		b.position = Vector2(130 + i * 160, 20)
+		var is3d := i == 1
+		b.pressed.connect(func() -> void:
+			Game.mode3d = is3d
+			_refresh())
+		add_child(b)
+		d_buttons.append(b)
+
 	var build := IconButton.make(Vector2(150, 90), Color("7a5ab8"), "build")
 	build.position = Vector2(860, 20)
 	build.pressed.connect(func() -> void: Game.goto("builder"))
@@ -39,7 +51,7 @@ func _ready() -> void:
 		b.draw_fn = func(ci: CanvasItem, r: Rect2) -> void: _draw_card(ci, r, idx)
 		b.pressed.connect(func() -> void:
 			Game.track_index = idx
-			Game.goto("race"))
+			Game.goto("race3d" if Game.mode3d else "race"))
 		add_child(b)
 	_refresh()
 
@@ -47,6 +59,7 @@ func _ready() -> void:
 func _refresh() -> void:
 	for i in 2:
 		p_buttons[i].selected = Game.players == i + 1
+		d_buttons[i].selected = Game.mode3d == (i == 1)
 
 
 func _draw() -> void:
