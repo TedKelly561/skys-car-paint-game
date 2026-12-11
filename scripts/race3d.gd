@@ -8,6 +8,7 @@ const STAR_REACH := 2.6
 var track: Track3D
 var world: Node3D
 var racers: Array[Racer3D] = []
+var friends: Array[Racer3D] = []  # computer cars that drive along for fun; they never win or lose
 var cams: Array[Camera3D] = []
 var cam_yaw: Array[float] = []
 var cam_y: Array[float] = []
@@ -24,6 +25,7 @@ var spin_taps: Array[int] = [0, 0]
 var done := false
 var time := 0.0
 var hud: Hud
+var dev_air := 0.0
 
 
 class Hud extends Control:
@@ -57,6 +59,10 @@ class Hud extends Control:
 			draw_style_box(sb, bar.grow(8))
 			draw_rect(bar, Color(1, 1, 1, 0.5))
 			Draw.icon(self, "flag", Rect2(bar.end.x + 12, bar.position.y - 20, 40, 40), Color.WHITE)
+			for f: Racer3D in race.friends:
+				var fu := clampf((f.d - Track3D.START_D) / (race.track.finish_d - Track3D.START_D), 0.0, 1.0)
+				draw_circle(Vector2(bar.position.x + bar.size.x * fu, bar.position.y + 6), 7, Color("26262e"))
+				draw_circle(Vector2(bar.position.x + bar.size.x * fu, bar.position.y + 6), 5, Color.WHITE)
 			for j in race.racers.size():
 				var other: Racer3D = race.racers[j]
 				var u := clampf((other.d - Track3D.START_D) / (race.track.finish_d - Track3D.START_D), 0.0, 1.0)
@@ -161,6 +167,17 @@ func _ready() -> void:
 		racer.reached_finish.connect(func() -> void: _on_finish(racer))
 		cam_yaw.append(0.0)
 		cam_y.append(racer.y)
+	if n == 1:
+		var cols := [Color("ff8a2a"), Color("4ad3e8")]
+		for i in 2:
+			var fd := CarDesign.make_default(cols[i], (int(recipe.seed) + i * 3) % Game.bodies.size())
+			fd.driver = (int(recipe.seed) + i + 1) % Game.drivers.size()
+			fd.wheel = (i + 1) % Game.wheels.size()
+			var f := Racer3D.new()
+			world.add_child(f)
+			f.setup(fd, track, -4.0 + i * 8.0, Track3D.START_D + 5.0)
+			f.lane = -4.0 + i * 8.0
+			friends.append(f)
 	_ambient(recipe)
 	_update_cams(0.0)
 
@@ -334,7 +351,9 @@ func _physics_process(delta: float) -> void:
 				steer += 1.0
 			elif p.x > rects[i].end.x - 420.0:
 				gas = true
-		if Game.dev_gas:
+		if Game.dev_gas and OS.has_environment("CALM"):
+			steer = 0.0  # a beginner: just holds go
+		elif Game.dev_gas:
 			steer = sin(time * 0.9 + i) * 0.9
 			jump = fmod(time, 3.0) < 0.1
 			spin = true
@@ -350,14 +369,22 @@ func _physics_process(delta: float) -> void:
 		jump_held[i] = jump
 		spin_held[i] = spin
 		r.step(delta)
+	for f in friends:
+		f.drive_self(delta, racers[0])
+		f.step(delta)
 	# cars gently push each other apart instead of crashing
-	if racers.size() == 2:
-		var a := racers[0]
-		var b := racers[1]
-		if absf(a.d - b.d) < 4.4 and absf(a.off - b.off) < 2.3 and absf(a.y - b.y) < 1.5:
-			var push := (2.3 - absf(a.off - b.off)) * 0.5 * (1.0 if a.off >= b.off else -1.0)
-			a.off += push
-			b.off -= push
+	var all: Array[Racer3D] = racers + friends
+	for ai in all.size():
+		for bi in range(ai + 1, all.size()):
+			var a := all[ai]
+			var b := all[bi]
+			if absf(a.d - b.d) < 4.4 and absf(a.off - b.off) < 2.3 and absf(a.y - b.y) < 1.5:
+				var push := (2.3 - absf(a.off - b.off)) * 0.5 * (1.0 if a.off >= b.off else -1.0)
+				if bi >= racers.size() and ai < racers.size():
+					b.off -= push * 2.0  # friends move out of the player's way
+				else:
+					a.off += push
+					b.off -= push
 	# stars
 	for i in racers.size():
 		var r := racers[i]
@@ -374,6 +401,8 @@ func _physics_process(delta: float) -> void:
 					_pop(s)
 				else:
 					s.material_override = star_faded
+	if Game.dev_gas:
+		dev_air = maxf(dev_air, racers[0].y - track.h(racers[0].d))
 	if Game.dev_gas and Engine.get_physics_frames() % 300 == 0:
 		var r := racers[0]
 		print("check3d: d=%.0f/%.0f off=%.1f y=%.1f speed=%.1f stars=%d/%d t=%.1f" % [r.d, track.finish_d, r.off, r.y, r.speed, r.stars, star_nodes.size(), time])
@@ -450,7 +479,7 @@ func _on_finish(racer: Racer3D) -> void:
 	Game.stars += total
 	Game.save_game()
 	if Game.dev_gas:
-		print("finish3d: t=%.1f stars=%d of %d" % [time, racers[0].stars, star_nodes.size()])
+		print("finish3d: %s t=%.1f stars=%d of %d highest=%.1f" % [track.recipe.name, time, racers[0].stars, star_nodes.size(), dev_air])
 	get_tree().create_timer(1.8).timeout.connect(_show_results)
 
 

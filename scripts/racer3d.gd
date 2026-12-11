@@ -38,7 +38,9 @@ var boost_t := 0.0
 var mud := 0.0
 var stars := 0
 var finished := false
-var auto := false  # friend cars drive themselves
+var top_mul := 1.0  # friend cars drive a little slower or faster to stay near the player
+var lane := 0.0
+var lane_t := 0.0
 var pitch := 0.0
 var lean := 0.0
 var air_time := 0.0
@@ -158,6 +160,7 @@ func step(delta: float) -> void:
 	var muddy := grounded and track.in_mud(d)
 	boost_t = maxf(0.0, boost_t - delta)
 	var top := (BOOST_SPEED if boost_t > 0.0 else MAX_SPEED) * track.boost_mul
+	top *= top_mul
 	if muddy:
 		top *= 0.55
 	if gas:
@@ -271,3 +274,19 @@ func _place(delta := 0.0) -> void:
 	shadow.global_position = Vector3(position.x, gy + 0.06, position.z)
 	var s := clampf(1.0 - (y - gy) * 0.08, 0.4, 1.0)
 	shadow.scale = Vector3(1.45 * s, 1, 2.4 * s)
+
+
+## Friend cars drive themselves: stay in a lane, change lanes now and then.
+func drive_self(delta: float, near: Racer3D) -> void:
+	lane_t -= delta
+	if lane_t <= 0.0:
+		lane_t = randf_range(2.0, 5.0)
+		lane = [-4.0, 0.0, 4.0][randi() % 3]
+	gas = true
+	brake = false
+	steer = clampf((lane - off) * 0.35 - yaw * 2.5, -1.0, 1.0)
+	if absf(lane - off) < 0.4:
+		steer = 0.0
+	# wait for the player if far ahead, hurry if far behind
+	var gap := d - near.d
+	top_mul = clampf(0.9 - gap * 0.012, 0.55, 1.15)

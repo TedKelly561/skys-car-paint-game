@@ -26,7 +26,7 @@ void fragment() {
 	vec3 col = texture(paint, UV).rgb;
 	float n = noise(UV * vec2(14.0, 7.0)) * 0.7 + noise(UV * vec2(40.0, 20.0)) * 0.3;
 	float low = mix(0.6, 1.25, UV.y);
-	float m = smoothstep(1.0 - mud * 0.75, 1.04 - mud * 0.75, n * low);
+	float m = smoothstep(1.0 - mud * 0.55, 1.04 - mud * 0.55, n * low);
 	col = mix(col, vec3(0.42, 0.27, 0.14), m);
 	ALBEDO = col;
 	ROUGHNESS = mix(0.35, 0.95, m);
