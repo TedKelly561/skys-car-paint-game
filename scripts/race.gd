@@ -161,6 +161,7 @@ func _ready() -> void:
 		racer.reached_finish.connect(func() -> void: _on_finish(racer))
 		cam.position = _cam_target(racer)
 
+	Sfx.play("vroom")
 	hud = Hud.new()
 	hud.race = self
 	hud.size = size

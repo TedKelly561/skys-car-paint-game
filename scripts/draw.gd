@@ -497,6 +497,12 @@ static func icon(ci: CanvasItem, icon_name: String, r: Rect2, col: Color) -> voi
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.75, -0.25) * s, c + Vector2(-0.3, -0.25) * s, c + Vector2(0.4, -0.75) * s, c + Vector2(0.4, 0.75) * s, c + Vector2(-0.3, 0.25) * s, c + Vector2(-0.75, 0.25) * s]), col)
 			ci.draw_arc(c + Vector2(0.4, 0) * s, s * 0.35, -0.9, 0.9, 8, col, s * 0.12)
 			ci.draw_arc(c + Vector2(0.4, 0) * s, s * 0.6, -0.9, 0.9, 10, col, s * 0.12)
+		"move":
+			for i in 4:
+				var d := Vector2.from_angle(i * PI * 0.5)
+				var side := Vector2(-d.y, d.x)
+				ci.draw_line(c, c + d * s * 0.6, col, s * 0.2)
+				ci.draw_colored_polygon(PackedVector2Array([c + d * s * 0.95, c + d * s * 0.5 + side * s * 0.32, c + d * s * 0.5 - side * s * 0.32]), col)
 		"glitter":
 			ci.draw_colored_polygon(star_pts(c + Vector2(-0.2, 0.1) * s, s * 0.65, 4, 0.3), Color("ffe14a"))
 			ci.draw_colored_polygon(star_pts(c + Vector2(0.5, -0.5) * s, s * 0.35, 4, 0.3), Color.WHITE)

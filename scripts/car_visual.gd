@@ -51,6 +51,9 @@ var window_line: Line2D
 var face: Face
 var wheels: Array[Wheel] = []
 var extra_holder: Node2D
+var moved_holder: Node2D  # add-ons she has moved sit in front of the body
+var seat_holder: Node2D
+var extra_nodes := {}  # add-on number -> its node
 var mud: Mud
 var mud_level := 0.0:
 	set(v):
@@ -75,12 +78,13 @@ class Extra extends Node2D:
 
 class Face extends Node2D:
 	var type := 0
+	var r := 21.0
 	var t := 0.0
 	func _process(delta: float) -> void:
 		t += delta
 		queue_redraw()
 	func _draw() -> void:
-		Draw.driver(self, Vector2.ZERO, 21.0, type, sin(t * 9.0))
+		Draw.driver(self, Vector2.ZERO, r, type, sin(t * 9.0))
 
 
 class Mud extends Node2D:
@@ -115,11 +119,17 @@ func _init() -> void:
 	body.add_child(mud)
 	outline = _line(7.0)
 	box.add_child(outline)
+	moved_holder = Node2D.new()
+	box.add_child(moved_holder)
+	# everyone inside is clipped to the window glass, so no head pokes through the roof
 	window = Polygon2D.new()
 	window.color = Color("cfefff")
+	window.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 	box.add_child(window)
+	seat_holder = Node2D.new()
+	window.add_child(seat_holder)
 	face = Face.new()
-	box.add_child(face)
+	window.add_child(face)
 	window_line = _line(5.0)
 	box.add_child(window_line)
 	for i in 2:
@@ -171,9 +181,29 @@ func rebuild() -> void:
 	outline.points = b.poly
 	window.polygon = b.window
 	window_line.points = b.window
-	face.position = b.face
+	# the driver is sized to the window: smaller in cars with low windows
+	var top := INF
+	var bottom := -INF
+	for q: Vector2 in b.window:
+		top = minf(top, q.y)
+		bottom = maxf(bottom, q.y)
+	var fit := clampf((bottom - top) / 50.0, 0.62, 1.0)
+	var seat_y := minf(b.face.y, bottom - 19.0 * fit)
+	seat_y = maxf(seat_y, minf(top + 27.0 * fit, bottom - 19.0 * fit))
+	face.position = Vector2(b.face.x, seat_y)
 	face.type = design.driver
+	face.r = 21.0 * fit
 	face.queue_redraw()
+	for old in seat_holder.get_children():
+		old.queue_free()
+	var seats: Array = b.get("seats", [])
+	for i in seats.size():
+		var f := Face.new()
+		f.type = design.passenger(i)
+		f.r = 21.0 * fit
+		f.t = 0.4 + i * 0.7
+		f.position = Vector2(seats[i].x, seat_y)
+		seat_holder.add_child(f)
 	var wx: Array = b.get("wheel_x", WHEEL_X)
 	for i in wheels.size():
 		var w := wheels[i]
@@ -181,13 +211,30 @@ func rebuild() -> void:
 		w.radius = b.get("wheel_r", 38.0)
 		w.position = Vector2(wx[i], b.get("wheel_y", WHEEL_Y))
 		w.queue_redraw()
-	for old in extra_holder.get_children():
+	for old in extra_holder.get_children() + moved_holder.get_children():
 		old.queue_free()
+	extra_nodes = {}
 	for e: int in design.extras:
 		var x := Extra.new()
 		x.type = e
 		x.position = b[Draw.EXTRA_ANCHOR[e]]
-		extra_holder.add_child(x)
+		var at: Variant = design.extra_pos.get(str(e))
+		if at != null:
+			x.position += Vector2(at[0], at[1])
+			x.rotation = at[2] * PI * 0.5
+			moved_holder.add_child(x)
+		else:
+			extra_holder.add_child(x)
+		extra_nodes[e] = x
+
+
+## Seat positions in car units (0..400 by 0..200), for tapping a passenger in the studio.
+func seat_spots() -> Array:
+	var out: Array = []
+	for f in seat_holder.get_children():
+		if not f.is_queued_for_deletion():
+			out.append(f.position)
+	return out
 
 
 func refresh_paint() -> void:

@@ -27,6 +27,9 @@ func _ready() -> void:
 		"horn2": _voice([[0.0, 150.0], [0.3, 110.0], [1.0, 70.0]], 0.8, 0.45, 22.0, 0.45),
 		"horn3": _voice([[0.0, 300.0], [0.5, 1500.0], [0.75, 700.0], [1.0, 1700.0]], 0.5, 0.25, 16.0, 0.0),
 		"horn4": _voice([[0.0, 420.0], [0.4, 250.0], [0.45, 440.0], [1.0, 240.0]], 0.42, 0.4, 0.0, 0.3, 2),
+		"thump": _voice([[0.0, 150.0], [1.0, 55.0]], 0.22, 0.6, 0.0, 0.35),
+		"skid": _voice([[0.0, 1500.0], [0.5, 1250.0], [1.0, 1400.0]], 0.38, 0.22, 60.0, 0.45),
+		"vroom": _voice([[0.0, 90.0], [0.35, 330.0], [0.5, 150.0], [0.85, 420.0], [1.0, 200.0]], 1.0, 0.45, 38.0, 0.12),
 		"honk": _voice([[0.0, 440.0], [1.0, 440.0]], 0.4, 0.3, 0.0, 0.0, 2),
 	}
 	engine = _engine_loop()
@@ -110,13 +113,16 @@ func _voice(points: Array, dur: float, vol: float, trem: float, noise: float, bu
 
 func _engine_loop() -> AudioStreamWAV:
 	var rate := 22050
-	var n := 2205  # exactly 8 turns of a 80 Hz hum, so the loop has no click
+	var n := 2205  # a tenth of a second: exactly 11 turns of a 110 Hz growl and 3 putt-putts
 	var data := PackedByteArray()
 	data.resize(n * 2)
 	for i in n:
-		var ph := TAU * 80.0 * i / rate
-		var v := sin(ph) * 0.5 + sin(ph * 2.0) * 0.28 + sin(ph * 3.0 + 0.5) * 0.14 + sin(ph * 0.5) * 0.2
-		data.encode_s16(i * 2, int(v * 0.3 * 32767.0))
+		var ph := TAU * 110.0 * i / rate
+		var v := 0.0
+		for k in range(1, 8):
+			v += sin(ph * k + k * 0.7) / k  # a buzzy, saw-like tone that small speakers can play
+		var putt := 0.7 + 0.3 * sin(TAU * 30.0 * i / rate)
+		data.encode_s16(i * 2, int(v * putt * 0.22 * 32767.0))
 	var w := _wav(data, rate)
 	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	w.loop_begin = 0
