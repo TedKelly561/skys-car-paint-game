@@ -79,9 +79,9 @@ func _ready() -> void:
 	# the pieces she can add
 	for i in Track.PIECES.size():
 		var kind: String = Track.PIECES[i]
-		var b := IconButton.make(Vector2(136, 150), Color("f2f2f7"))
-		b.position = Vector2(46 + i * 150, 600)
-		b.draw_fn = func(ci: CanvasItem, r: Rect2) -> void: _draw_piece(ci, r.grow(-10), kind)
+		var b := IconButton.make(Vector2(136, 98), Color("f2f2f7"))
+		b.position = Vector2(46 + (i % 8) * 150, 582 + (i / 8) * 108)
+		b.draw_fn = func(ci: CanvasItem, r: Rect2) -> void: _draw_piece(ci, r.grow(-9), kind)
 		b.pressed.connect(func() -> void:
 			if data.pieces.size() >= MAX_PIECES:
 				Sfx.play("no")
@@ -154,21 +154,53 @@ func _draw_piece(ci: CanvasItem, r: Rect2, kind: String, t: Dictionary = {}) -> 
 	var steps := 24
 	for i in steps + 1:
 		var u := float(i) / steps
-		var pu := clampf((u - 0.12) / 0.7, 0.0, 1.0) if kind in ["ramp", "bigramp"] else u
-		var off := Track.piece_offset(kind, pu) if u <= 0.82 or not kind in ["ramp", "bigramp"] else 0.0
+		var is_ramp := kind in Track.RAMP_KINDS
+		var pu := clampf((u - 0.12) / 0.7, 0.0, 1.0) if is_ramp else u
+		var off := Track.piece_offset(kind, pu) if u <= 0.82 or not is_ramp else 0.0
+		if is_ramp and kind == "hoop":
+			off *= 0.6
 		line.append(Vector2(r.position.x + r.size.x * u, base + off * scale_y))
 	for i in steps:
 		ci.draw_colored_polygon(PackedVector2Array([line[i], line[i + 1], Vector2(line[i + 1].x, r.end.y), Vector2(line[i].x, r.end.y)]), ground)
 	ci.draw_polyline(line, top, 6.0)
+	var w := r.size.x
+	var left := r.position.x
 	match kind:
+		"boost":
+			ci.draw_line(Vector2(left + w * 0.1, base), Vector2(left + w * 0.9, base), Color("ff8a2a"), 10.0)
+			for k in 4:
+				var cx := left + w * (0.22 + k * 0.19)
+				ci.draw_polyline(PackedVector2Array([Vector2(cx - 5.0, base - 5.0), Vector2(cx + 5.0, base), Vector2(cx - 5.0, base + 5.0)]), Color("fff4a8"), 3.0)
+		"tramp":
+			for sx in [0.3, 0.7]:
+				ci.draw_line(Vector2(left + w * sx, base), Vector2(left + w * sx, base - 12.0), Color("26262e"), 4.0)
+			ci.draw_line(Vector2(left + w * 0.24, base - 12.0), Vector2(left + w * 0.76, base - 12.0), Color("ff5fa2"), 8.0)
+			ci.draw_polyline(PackedVector2Array([Vector2(left + w * 0.4, base - 24.0), Vector2(left + w * 0.5, base - 44.0), Vector2(left + w * 0.6, base - 24.0)]), Color("ffe14a"), 5.0)
+		"pond":
+			var water := PackedVector2Array()
+			for i in steps + 1:
+				if line[i].y > base + 3.0:
+					water.append(line[i])
+			if water.size() >= 2:
+				for i in water.size() - 1:
+					ci.draw_colored_polygon(PackedVector2Array([Vector2(water[i].x, base + 3.0), Vector2(water[i + 1].x, base + 3.0), water[i + 1], water[i]]), Color("4ab8ff"))
+		"tunnel":
+			for k in 4:
+				ci.draw_rect(Rect2(left + w * (0.16 + k * 0.19), base - 44.0, w * 0.1, 44.0), Color("6a4a2a"))
+			ci.draw_rect(Rect2(left + w * 0.1, base - 56.0, w * 0.8, 14.0), Color("3f9a44"))
+		"hoop":
+			var hc := Vector2(left + w * 0.78, base - 44.0 * (r.size.y / 80.0))
+			ci.draw_arc(hc, 13.0, 0.0, TAU, 20, Color("26262e"), 8.0)
+			ci.draw_arc(hc, 13.0, 0.0, TAU, 20, Color("ff8a2a"), 5.0)
 		"mud":
 			ci.draw_line(Vector2(r.position.x + r.size.x * 0.15, base), Vector2(r.position.x + r.size.x * 0.85, base), Color("6b4423"), 10.0)
 			for k in 3:
 				ci.draw_circle(Vector2(r.position.x + r.size.x * (0.3 + k * 0.2), base - 8.0), 5.0, Color("6b4423"))
 		"wash":
 			var cx := r.position.x + r.size.x * 0.5
+			var hh := minf(60.0, r.size.y * 0.55)
 			for sx in [-0.25, 0.25]:
-				ci.draw_rect(Rect2(cx + r.size.x * sx - 3.0, base - 60.0, 6.0, 60.0), Color("4a7dff"))
-			ci.draw_rect(Rect2(cx - r.size.x * 0.32, base - 68.0, r.size.x * 0.64, 12.0), Color("ff5fa2"))
+				ci.draw_rect(Rect2(cx + r.size.x * sx - 3.0, base - hh, 6.0, hh), Color("4a7dff"))
+			ci.draw_rect(Rect2(cx - r.size.x * 0.32, base - hh - 8.0, r.size.x * 0.64, 12.0), Color("ff5fa2"))
 			for k in 3:
-				ci.draw_circle(Vector2(cx - 12.0 + k * 12.0, base - 30.0 + (k % 2) * 12.0), 3.0, Color("8fd8ff"))
+				ci.draw_circle(Vector2(cx - 12.0 + k * 12.0, base - hh * 0.5 + (k % 2) * 10.0), 3.0, Color("8fd8ff"))

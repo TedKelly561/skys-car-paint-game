@@ -13,6 +13,8 @@ var star_nodes: Array[StarPickup] = []
 var touches := {}
 var jump_held: Array[bool] = [false, false]
 var jump_taps: Array[int] = [0, 0]  # touch-button presses waiting to be used
+var horn_taps: Array[int] = [0, 0]
+var horn_held: Array[bool] = [false, false]
 var done := false
 var zoom := 1.0
 var hud: Hud
@@ -80,6 +82,9 @@ class Hud extends Control:
 			var jp: Vector2 = race.jump_spot(i)
 			draw_circle(jp, 56, Color(1.0, 0.8, 0.2, 0.75 if race.jump_held[i] else 0.45))
 			Draw.icon(self, "up", Rect2(jp - Vector2(36, 36), Vector2(72, 72)), Color.WHITE)
+			var hp: Vector2 = race.horn_spot(i)
+			draw_circle(hp, 50, Color(0.75, 0.45, 0.95, 0.8 if race.racers[i].honk_t > 0.0 else 0.45))
+			Draw.icon(self, "horn", Rect2(hp - Vector2(30, 30), Vector2(60, 60)), Color.WHITE)
 			draw_circle(Vector2(r.end.x - 90, by), 62, Color(0.25, 0.8, 0.35, 0.75 if gas_on else 0.4))
 			Draw.icon(self, "play", Rect2(r.end.x - 130, by - 40, 80, 80), Color.WHITE)
 			# controller button labels, shown when this player has a controller
@@ -88,6 +93,7 @@ class Hud extends Control:
 				_pad_label("A", Vector2(r.end.x - 42, by - 52), Color("6fd86a"))
 				_pad_label("B", Vector2(r.position.x + 138, by - 52), Color("ff6a5a"))
 				_pad_label("Y", jp + Vector2(44, -44), Color("ffe14a"))
+				_pad_label("X", hp + Vector2(-40, -40), Color("6ab8ff"))
 				_pad_label("LB", race.flip_spot(i, -1.0) + Vector2(42, -38), Color("dfe3ec"))
 				_pad_label("RB", race.flip_spot(i, 1.0) + Vector2(-42, -38), Color("dfe3ec"))
 		if race.racers.size() == 2:
@@ -172,6 +178,11 @@ func jump_spot(i: int) -> Vector2:
 	return Vector2(rects[i].position.x + 240.0, rects[i].end.y - 76.0)
 
 
+## Where player i's horn button is.
+func horn_spot(i: int) -> Vector2:
+	return Vector2(rects[i].end.x - 240.0, rects[i].end.y - 76.0)
+
+
 ## Where player i's flip buttons are: back flip on the left, forward flip on the right.
 func flip_spot(i: int, dir: float) -> Vector2:
 	var x := rects[i].position.x + 90.0 if dir < 0.0 else rects[i].end.x - 90.0
@@ -196,6 +207,7 @@ func _physics_process(_delta: float) -> void:
 		var gas := Game.dev_gas
 		var brake := false
 		var jump := false
+		var horn := false
 		var flip := 0.0
 		if (solo or i == 0) and Input.is_physical_key_pressed(KEY_Q):
 			flip = -1.0
@@ -209,7 +221,9 @@ func _physics_process(_delta: float) -> void:
 			gas = gas or Input.is_physical_key_pressed(KEY_D)
 			brake = brake or Input.is_physical_key_pressed(KEY_A)
 			jump = jump or Input.is_physical_key_pressed(KEY_W)
+			horn = horn or Input.is_physical_key_pressed(KEY_H)
 		if solo or i == 1:
+			horn = horn or Input.is_physical_key_pressed(KEY_SLASH)
 			gas = gas or Input.is_physical_key_pressed(KEY_RIGHT)
 			brake = brake or Input.is_physical_key_pressed(KEY_LEFT)
 			jump = jump or Input.is_physical_key_pressed(KEY_UP)
@@ -219,8 +233,9 @@ func _physics_process(_delta: float) -> void:
 		for d: int in mine:
 			var lx := Input.get_joy_axis(d, JOY_AXIS_LEFT_X)
 			gas = gas or Input.is_joy_button_pressed(d, JOY_BUTTON_A) or Input.get_joy_axis(d, JOY_AXIS_TRIGGER_RIGHT) > 0.3 or lx > 0.4 or Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_RIGHT)
-			brake = brake or Input.is_joy_button_pressed(d, JOY_BUTTON_B) or Input.is_joy_button_pressed(d, JOY_BUTTON_X) or Input.get_joy_axis(d, JOY_AXIS_TRIGGER_LEFT) > 0.3 or lx < -0.4 or Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_LEFT)
+			brake = brake or Input.is_joy_button_pressed(d, JOY_BUTTON_B) or Input.get_joy_axis(d, JOY_AXIS_TRIGGER_LEFT) > 0.3 or lx < -0.4 or Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_LEFT)
 			jump = jump or Input.is_joy_button_pressed(d, JOY_BUTTON_Y) or Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_UP) or Input.get_joy_axis(d, JOY_AXIS_LEFT_Y) < -0.6
+			horn = horn or Input.is_joy_button_pressed(d, JOY_BUTTON_X)
 			if Input.is_joy_button_pressed(d, JOY_BUTTON_LEFT_SHOULDER):
 				flip = -1.0
 			if Input.is_joy_button_pressed(d, JOY_BUTTON_RIGHT_SHOULDER):
@@ -228,6 +243,8 @@ func _physics_process(_delta: float) -> void:
 		for p: Vector2 in touches.values():
 			if p.distance_to(jump_spot(i)) < 80.0:
 				jump = true
+			elif p.distance_to(horn_spot(i)) < 66.0:
+				horn = true
 			elif p.distance_to(flip_spot(i, -1.0)) < 66.0:
 				flip = -1.0
 			elif p.distance_to(flip_spot(i, 1.0)) < 66.0:
@@ -244,6 +261,10 @@ func _physics_process(_delta: float) -> void:
 			racers[i].jump()
 		jump_taps[i] = 0
 		jump_held[i] = jump
+		if (horn and not horn_held[i]) or horn_taps[i] > 0:
+			racers[i].honk()
+		horn_taps[i] = 0
+		horn_held[i] = horn
 		if Game.dev_gas:
 			_dev_check(racers[i])
 		# stars
@@ -294,6 +315,8 @@ func _input(event: InputEvent) -> void:
 			for i in racers.size():
 				if event.position.distance_to(jump_spot(i)) < 80.0:
 					jump_taps[i] += 1
+				elif event.position.distance_to(horn_spot(i)) < 66.0:
+					horn_taps[i] += 1
 		else:
 			touches.erase(event.index)
 	elif event is InputEventScreenDrag:

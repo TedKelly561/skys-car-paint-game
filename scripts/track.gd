@@ -10,7 +10,12 @@ const RAMP_LEN := 340.0
 const MUD_LEN := 380.0
 const PIECE_START := 1300.0
 const PIECE_LEN := 700.0
-const PIECES := ["flat", "hill", "dip", "bumps", "ramp", "bigramp", "mud", "wash"]
+const PIECES := ["flat", "hill", "dip", "bumps", "ramp", "bigramp", "mud", "wash", "boost", "tramp", "waves", "mountain", "table", "pond", "tunnel", "hoop"]
+const RAMP_KINDS := ["ramp", "bigramp", "hoop"]
+const BOOST_LEN := 340.0
+const TRAMP_LEN := 130.0
+const TUNNEL_LEN := 400.0
+const POND_LEN := 460.0
 
 var theme: Dictionary
 var heights := PackedFloat32Array()
@@ -20,6 +25,12 @@ var star_points: Array[Vector2] = []
 var ramps: Array[float] = []
 var muds: Array[float] = []
 var washes: Array[float] = []
+var boosts: Array[float] = []
+var tramps: Array[float] = []
+var ponds: Array[float] = []
+var tunnels: Array[float] = []
+var hoops: Array[Vector2] = []  # middle of each hoop
+var front: Front
 var t := 0.0
 
 
@@ -54,25 +65,50 @@ func build(recipe: Dictionary) -> void:
 		var kind: String = item[0]
 		var x0 := snappedf(item[1], DX)
 		match kind:
-			"ramp", "bigramp":
+			"ramp", "bigramp", "hoop":
 				ramps.append(x0)
 			"mud":
 				muds.append(x0)
 			"wash":
 				washes.append(x0 + 170.0)
-		var span := RAMP_LEN if kind in ["ramp", "bigramp"] else 460.0
+			"boost":
+				boosts.append(x0 + 60.0)
+			"tramp":
+				tramps.append(x0 + 160.0)
+			"pond":
+				ponds.append(x0)
+			"tunnel":
+				tunnels.append(x0 + 30.0)
+		var span := RAMP_LEN if kind in RAMP_KINDS else 460.0
 		for i in range(roundi(x0 / DX), roundi((x0 + span) / DX) + 1):
 			heights[i] += piece_offset(kind, clampf((i * DX - x0) / span, 0.0, 1.0))
 	# stars along the ground, and arcs of stars after each ramp
 	var x := 700.0
 	while x < finish_x - 200.0:
-		if not _near(ramps, x, -40.0, RAMP_LEN + 420.0):
+		if not _near(ramps, x, -40.0, RAMP_LEN + 420.0) and not _near(tramps, x, -40.0, 700.0):
 			star_points.append(Vector2(x, height(x) - 75.0))
 		x += 260.0
 	for r in ramps:
 		var top := height(r + RAMP_LEN - 5.0)
 		for j in 3:
 			star_points.append(Vector2(r + RAMP_LEN + 90.0 + j * 120.0, top - 130.0 - sin((j + 0.5) / 3.0 * PI) * 70.0))
+	# a hoop hangs in the air after its ramp, with extra stars inside
+	for item in placed:
+		if item[0] == "hoop":
+			var r := snappedf(item[1], DX)
+			var mid := Vector2(r + RAMP_LEN + 210.0, height(r + RAMP_LEN - 5.0) - 200.0)
+			hoops.append(mid)
+			star_points.append(mid + Vector2(0, -44))
+			star_points.append(mid + Vector2(0, 44))
+	# a trampoline throws the car up through a tall arc of stars
+	for tr in tramps:
+		var gy := height(tr)
+		for j in 4:
+			star_points.append(Vector2(tr + 150.0 + j * 130.0, gy - 170.0 - sin((j + 0.5) / 4.0 * PI) * 130.0))
+	front = Front.new()
+	front.track = self
+	front.z_index = 10
+	add_child(front)
 	for w in washes:
 		_add_wash_drops(w)
 	queue_redraw()
@@ -91,6 +127,16 @@ static func piece_offset(kind: String, u: float) -> float:
 			return 110.0 * pow(sin(PI * u), 2)
 		"bumps":
 			return -30.0 * pow(sin(PI * u * 5.0), 2)
+		"hoop":
+			return -120.0 * pow(u, 1.7) if u < 1.0 else -120.0
+		"waves":
+			return -72.0 * pow(sin(PI * u * 3.0), 2)
+		"mountain":
+			return -215.0 * pow(sin(PI * u), 2)
+		"table":
+			return -105.0 * smoothstep(0.0, 0.28, u) * (1.0 - smoothstep(0.72, 1.0, u))
+		"pond":
+			return 85.0 * pow(sin(PI * u), 2)
 	return 0.0
 
 
@@ -112,7 +158,55 @@ func in_mud(x: float) -> bool:
 
 
 func in_wash(x: float) -> bool:
-	return _near(washes, x, -60.0, 60.0)
+	return _near(washes, x, -60.0, 60.0) or _near(ponds, x, 120.0, POND_LEN - 120.0)
+
+
+func in_boost(x: float) -> bool:
+	return _near(boosts, x, 0.0, BOOST_LEN)
+
+
+func in_tramp(x: float) -> bool:
+	return _near(tramps, x, 0.0, TRAMP_LEN)
+
+
+func in_pond(x: float) -> bool:
+	return _near(ponds, x, 90.0, POND_LEN - 90.0)
+
+
+func _pond_level(x0: float) -> float:
+	return maxf(height(x0 + 20.0), height(x0 + POND_LEN - 20.0)) + 10.0
+
+
+## Things drawn in front of the cars: the water in ponds and the near wall of tunnels.
+class Front extends Node2D:
+	var track: Track
+
+	func _draw() -> void:
+		for x0 in track.ponds:
+			var level := track._pond_level(x0)
+			var x := x0
+			while x < x0 + Track.POND_LEN:
+				var ya := track.height(x)
+				var yb := track.height(x + Track.DX)
+				if ya > level or yb > level:
+					draw_colored_polygon(PackedVector2Array([Vector2(x, level), Vector2(x + Track.DX, level), Vector2(x + Track.DX, maxf(yb, level) + 1.0), Vector2(x, maxf(ya, level) + 1.0)]), Color(0.3, 0.72, 1.0, 0.62))
+					draw_line(Vector2(x, level), Vector2(x + Track.DX, level), Color(0.85, 0.96, 1.0, 0.9), 4.0)
+				x += Track.DX
+		for x0 in track.tunnels:
+			var wood: Color = track.theme.hill2.darkened(0.35)
+			var x := x0
+			var k := 0
+			while x < x0 + Track.TUNNEL_LEN - 10.0:
+				var gy := track.height(x + 14.0)
+				draw_rect(Rect2(x, gy - 205.0, 28.0, 215.0), wood if k % 2 == 0 else wood.lightened(0.12))
+				x += 62.0
+				k += 1
+			var ya := track.height(x0) - 205.0
+			var yb := track.height(x0 + Track.TUNNEL_LEN) - 205.0
+			var roof := PackedVector2Array([Vector2(x0 - 26.0, ya), Vector2(x0 + Track.TUNNEL_LEN + 26.0, yb), Vector2(x0 + Track.TUNNEL_LEN + 6.0, yb - 46.0), Vector2(x0 - 6.0, ya - 46.0)])
+			draw_colored_polygon(roof, track.theme.top.darkened(0.15))
+			draw_polyline(PackedVector2Array([roof[0], roof[1]]), wood, 10.0)
+			Draw.star(self, Vector2(x0 + Track.TUNNEL_LEN * 0.5, (ya + yb) * 0.5 - 22.0), 15.0)
 
 
 func _add_wash_drops(x: float) -> void:
@@ -146,7 +240,7 @@ func _draw() -> void:
 	while x < length - 100.0:
 		var kind: String = deco[rng.randi() % deco.size()]
 		var s := rng.randf_range(0.8, 1.3)
-		if not _near(ramps, x, -60.0, RAMP_LEN + 80.0) and not _near(washes, x, -150.0, 150.0) and absf(x - finish_x) > 200.0:
+		if not _near(ramps, x, -60.0, RAMP_LEN + 80.0) and not _near(washes, x, -150.0, 150.0) and not _near(tunnels, x, -60.0, TUNNEL_LEN + 60.0) and not _near(ponds, x, 40.0, POND_LEN - 40.0) and absf(x - finish_x) > 200.0:
 			_deco(kind, Vector2(x, height(x) + 6.0), s, rng)
 		x += rng.randf_range(170.0, 380.0)
 	# ground
@@ -196,6 +290,48 @@ func _draw() -> void:
 		draw_rect(Rect2(w - 100.0, gy - 250.0, 200.0, 34.0), Color("ff5fa2"))
 		for b in 5:
 			draw_circle(Vector2(w - 70.0 + b * 35.0, gy - 233.0), 11.0, Color("d8f3ff"))
+	# speed strips: bright arrows on the ground
+	for b in boosts:
+		var bp := PackedVector2Array()
+		var bx := b
+		while bx <= b + BOOST_LEN:
+			bp.append(Vector2(bx, height(bx) + 1.0))
+			bx += DX
+		draw_polyline(bp, Color("ff8a2a"), 24.0)
+		for k in 7:
+			var cx := b + 30.0 + k * 46.0
+			var cy := height(cx) + 1.0
+			draw_polyline(PackedVector2Array([Vector2(cx - 9.0, cy - 9.0), Vector2(cx + 9.0, cy), Vector2(cx - 9.0, cy + 9.0)]), Color("fff4a8"), 6.0)
+	# trampolines
+	for tr in tramps:
+		var ya := height(tr)
+		var yb := height(tr + TRAMP_LEN)
+		for sx in [8.0, TRAMP_LEN - 8.0]:
+			draw_line(Vector2(tr + sx, height(tr + sx) + 4.0), Vector2(tr + sx, height(tr + sx) - 22.0), Color("26262e"), 8.0)
+		draw_line(Vector2(tr - 6.0, ya - 22.0), Vector2(tr + TRAMP_LEN + 6.0, yb - 22.0), Color("26262e"), 16.0)
+		draw_line(Vector2(tr, ya - 22.0), Vector2(tr + TRAMP_LEN, yb - 22.0), Color("ff5fa2"), 9.0)
+		for k in 3:
+			var q := (k + 0.5) / 3.0
+			draw_circle(Vector2(tr + TRAMP_LEN * q, lerpf(ya, yb, q) - 22.0), 5.0, Color("ffe14a"))
+	# the far wall of each tunnel (the near wall is drawn in front of the cars)
+	for x0 in tunnels:
+		var back := PackedVector2Array()
+		var tx := x0
+		while tx <= x0 + TUNNEL_LEN:
+			back.append(Vector2(tx, height(tx) + 2.0))
+			tx += DX
+		back.append(Vector2(x0 + TUNNEL_LEN, height(x0 + TUNNEL_LEN) - 205.0))
+		back.append(Vector2(x0, height(x0) - 205.0))
+		var shade: Color = theme.hill2.darkened(0.6)
+		for k in range(0, back.size() - 3):
+			draw_colored_polygon(PackedVector2Array([back[k], back[k + 1], Vector2(back[k + 1].x, back[k + 1].y - 207.0), Vector2(back[k].x, back[k].y - 207.0)]), shade)
+	# hoops to jump through
+	for h in hoops:
+		draw_line(h + Vector2(0, 92), Vector2(h.x, height(h.x)), Color("26262e"), 8.0)
+		draw_arc(h, 92.0, 0.0, TAU, 40, Color("26262e"), 20.0)
+		draw_arc(h, 92.0, 0.0, TAU, 40, Color("ff8a2a"), 12.0)
+		for k in 8:
+			draw_arc(h, 92.0, k * TAU / 8.0, k * TAU / 8.0 + 0.3, 6, Color("ffe14a"), 12.0)
 	# start and finish
 	_checkered(Vector2(260.0, height(260.0)))
 	_checkered(Vector2(finish_x, height(finish_x)))

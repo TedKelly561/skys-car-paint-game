@@ -4,6 +4,7 @@ extends Node
 var sounds := {}
 var players: Array[AudioStreamPlayer] = []
 var next := 0
+var engine: AudioStreamWAV  # a short looping hum; racers change its pitch with their speed
 
 
 func _ready() -> void:
@@ -18,7 +19,17 @@ func _ready() -> void:
 		"splat": _noise(0.25, 0.3),
 		"wash": _noise(0.5, 0.15),
 		"photo": _tone([1400.0, 900.0], 0.1, 0.3),
+		"boost": _voice([[0.0, 260.0], [1.0, 1300.0]], 0.45, 0.25, 0.0, 0.15),
+		"boing": _voice([[0.0, 520.0], [0.25, 180.0], [1.0, 760.0]], 0.4, 0.3, 0.0, 0.0),
+		# every driver has its own horn: cat meow, frog ribbit, dino roar, alien bloop, dog woof
+		"horn0": _voice([[0.0, 620.0], [0.3, 1050.0], [1.0, 560.0]], 0.5, 0.3, 0.0, 0.0),
+		"horn1": _voice([[0.0, 190.0], [0.45, 260.0], [0.5, 180.0], [1.0, 270.0]], 0.5, 0.35, 34.0, 0.1),
+		"horn2": _voice([[0.0, 150.0], [0.3, 110.0], [1.0, 70.0]], 0.8, 0.45, 22.0, 0.45),
+		"horn3": _voice([[0.0, 300.0], [0.5, 1500.0], [0.75, 700.0], [1.0, 1700.0]], 0.5, 0.25, 16.0, 0.0),
+		"horn4": _voice([[0.0, 420.0], [0.4, 250.0], [0.45, 440.0], [1.0, 240.0]], 0.42, 0.4, 0.0, 0.3, 2),
+		"honk": _voice([[0.0, 440.0], [1.0, 440.0]], 0.4, 0.3, 0.0, 0.0, 2),
 	}
+	engine = _engine_loop()
 	for i in 6:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
@@ -68,3 +79,46 @@ func _noise(dur: float, vol: float) -> AudioStreamWAV:
 		last = lerpf(last, randf_range(-1.0, 1.0), 0.35)
 		data.encode_s16(i * 2, int(last * (1.0 - u) * vol * 32767.0))
 	return _wav(data, rate)
+
+
+## A sliding tone for horns and effects. `points` are [time 0..1, frequency] pairs, `trem` is a
+## wobble in Hz (0 for none), `noise` mixes in some hiss, `bursts` chops it into that many beeps.
+func _voice(points: Array, dur: float, vol: float, trem: float, noise: float, bursts := 1) -> AudioStreamWAV:
+	var rate := 22050
+	var n := int(dur * rate)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var phase := 0.0
+	var hiss := 0.0
+	for i in n:
+		var u := float(i) / n
+		var f: float = points[points.size() - 1][1]
+		for k in range(1, points.size()):
+			if u <= points[k][0]:
+				f = lerpf(points[k - 1][1], points[k][1], (u - points[k - 1][0]) / maxf(0.001, points[k][0] - points[k - 1][0]))
+				break
+		phase += TAU * f / rate
+		var b := fposmod(u * bursts, 1.0)
+		var env := minf(1.0, (1.0 - b) * 5.0) * minf(1.0, b * 30.0)
+		if trem > 0.0:
+			env *= 0.55 + 0.45 * sin(TAU * trem * i / rate)
+		hiss = lerpf(hiss, randf_range(-1.0, 1.0), 0.3)
+		var wave := sin(phase) * 0.7 + sin(phase * 2.0) * 0.2 + sin(phase * 3.0) * 0.1
+		data.encode_s16(i * 2, int(lerpf(wave, hiss, noise) * env * vol * 32767.0))
+	return _wav(data, rate)
+
+
+func _engine_loop() -> AudioStreamWAV:
+	var rate := 22050
+	var n := 2205  # exactly 8 turns of a 80 Hz hum, so the loop has no click
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in n:
+		var ph := TAU * 80.0 * i / rate
+		var v := sin(ph) * 0.5 + sin(ph * 2.0) * 0.28 + sin(ph * 3.0 + 0.5) * 0.14 + sin(ph * 0.5) * 0.2
+		data.encode_s16(i * 2, int(v * 0.3 * 32767.0))
+	var w := _wav(data, rate)
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_begin = 0
+	w.loop_end = n
+	return w

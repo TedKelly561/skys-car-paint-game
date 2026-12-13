@@ -12,13 +12,17 @@ var driver := 0
 var extras: Array = []  # attachment numbers; a car can wear several
 var rainbow := false
 var glitter := false
+var magic := false  # true once glow or color-changing paint has been used
 var paint: Image
+var fx: Image  # magic paint map, same size as the paint: red = glows, green = changes color
 
 
 func _init() -> void:
 	id = "%d_%04d" % [int(Time.get_unix_time_from_system()), randi() % 10000]
 	paint = Image.create(PAINT_W, PAINT_H, false, Image.FORMAT_RGBA8)
 	paint.fill(Color.WHITE)
+	fx = Image.create(PAINT_W, PAINT_H, false, Image.FORMAT_RGBA8)
+	fx.fill(Color.BLACK)
 
 
 static func make_default(col: Color, body_index: int) -> CarDesign:
@@ -32,7 +36,7 @@ static func make_default(col: Color, body_index: int) -> CarDesign:
 
 
 func to_dict() -> Dictionary:
-	return {"id": id, "body": body, "wheel": wheel, "driver": driver, "extras": extras, "rainbow": rainbow, "glitter": glitter}
+	return {"id": id, "body": body, "wheel": wheel, "driver": driver, "extras": extras, "rainbow": rainbow, "glitter": glitter, "magic": magic}
 
 
 static func from_dict(d: Dictionary) -> CarDesign:
@@ -52,6 +56,12 @@ static func from_dict(d: Dictionary) -> CarDesign:
 		if img and img.get_width() == PAINT_W and img.get_height() == PAINT_H:
 			img.convert(Image.FORMAT_RGBA8)
 			c.paint = img
+	c.magic = bool(d.get("magic", false))
+	if c.magic and FileAccess.file_exists(c.fx_path()):
+		var fimg := Image.load_from_file(c.fx_path())
+		if fimg and fimg.get_width() == PAINT_W and fimg.get_height() == PAINT_H:
+			fimg.convert(Image.FORMAT_RGBA8)
+			c.fx = fimg
 	return c
 
 
@@ -62,6 +72,12 @@ func paint_path() -> String:
 func save_paint() -> void:
 	DirAccess.make_dir_recursive_absolute("user://cars")
 	paint.save_png(paint_path())
+	if magic:
+		fx.save_png(fx_path())
+
+
+func fx_path() -> String:
+	return "user://cars/%s_fx.png" % id
 
 
 ## A few colors from the paint job, used for the trail behind the car.

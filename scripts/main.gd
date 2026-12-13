@@ -10,7 +10,16 @@ func _ready() -> void:
 	cursor.set_script(load("res://scripts/cursor.gd"))
 	add_child(cursor)
 	_dev_args()
+	# on a computer the game fills the whole screen; F11 switches between full screen and a window
+	if not OS.has_feature("web") and not OS.has_feature("editor") and OS.get_cmdline_user_args().is_empty():
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	Game.goto(Game.start_screen)
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F11 and not OS.has_feature("web"):
+		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 
 ## Developer helpers: `-- --screen=race --track=2 --players=2 --gas --shot=out.png --wait=3`
@@ -30,6 +39,11 @@ func _dev_args() -> void:
 			Game.dev_tab = a.get_slice("=", 1)
 		elif a == "--3d":
 			Game.mode3d = true
+		elif a.begins_with("--page="):
+			Game.dev_page = int(a.get_slice("=", 1))
+		elif a.begins_with("--wear="):
+			for e in a.get_slice("=", 1).split(","):
+				Game.dev_wear.append(int(e))
 		elif a == "--gas":
 			Game.dev_gas = true
 		elif a.begins_with("--shot="):
