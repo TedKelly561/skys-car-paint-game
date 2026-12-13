@@ -3,6 +3,7 @@ extends Control
 
 var p_buttons: Array[IconButton] = []
 var d_buttons: Array[IconButton] = []  # side-view tracks or the 3D road
+var cards: Control
 
 
 func _ready() -> void:
@@ -43,23 +44,45 @@ func _ready() -> void:
 	counter.position = Vector2(1070, 30)
 	add_child(counter)
 
+	_refresh()
+
+
+## The world cards. In 3D the six 3D-only tracks come first, then every world.
+func _build_cards() -> void:
+	if cards:
+		cards.queue_free()
+	cards = Control.new()
+	cards.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(cards)
+	var list: Array = []
+	if Game.mode3d:
+		for i in Track3D.EXTRA.size():
+			list.append(200 + i)
 	for i in Game.tracks.size():
-		var t: Dictionary = Game.tracks[i]
-		var b := IconButton.make(Vector2(238, 205), t.sky_bot)
-		b.position = Vector2(22 + (i % 5) * 249, 130 + (i / 5) * 220)
-		var idx := i
+		list.append(i)
+	var small := list.size() > 15
+	var card := Vector2(238, 153) if small else Vector2(238, 205)
+	for n in list.size():
+		var idx: int = list[n]
+		var t := _recipe(idx)
+		var b := IconButton.make(card, t.sky_bot)
+		b.position = Vector2(22 + (n % 5) * 249, 130 + (n / 5) * (card.y + (13 if small else 15)))
 		b.draw_fn = func(ci: CanvasItem, r: Rect2) -> void: _draw_card(ci, r, idx)
 		b.pressed.connect(func() -> void:
 			Game.track_index = idx
 			Game.goto("race3d" if Game.mode3d else "race"))
-		add_child(b)
-	_refresh()
+		cards.add_child(b)
+
+
+func _recipe(idx: int) -> Dictionary:
+	return Track3D.EXTRA[idx - 200] if idx >= 200 else Game.tracks[idx]
 
 
 func _refresh() -> void:
 	for i in 2:
 		p_buttons[i].selected = Game.players == i + 1
 		d_buttons[i].selected = Game.mode3d == (i == 1)
+	_build_cards()
 
 
 func _draw() -> void:
@@ -67,8 +90,9 @@ func _draw() -> void:
 
 
 func _draw_card(ci: CanvasItem, r: Rect2, idx: int) -> void:
-	var t: Dictionary = Game.tracks[idx]
+	var t := _recipe(idx)
 	var inner := r.grow(-10)
+	var k := inner.size.y / 185.0  # smaller cards squeeze the picture
 	ci.draw_polygon(
 		PackedVector2Array([inner.position, inner.position + Vector2(inner.size.x, 0), inner.end, inner.position + Vector2(0, inner.size.y)]),
 		PackedColorArray([t.sky_top, t.sky_top, t.sky_bot, t.sky_bot]))
@@ -79,15 +103,15 @@ func _draw_card(ci: CanvasItem, r: Rect2, idx: int) -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = idx
 		for i in 30:
-			ci.draw_circle(inner.position + Vector2(rng.randf() * inner.size.x, rng.randf() * 90), rng.randf_range(1, 3), Color.WHITE)
+			ci.draw_circle(inner.position + Vector2(rng.randf() * inner.size.x, rng.randf() * 90 * k), rng.randf_range(1, 3), Color.WHITE)
 	else:
-		ci.draw_circle(inner.position + Vector2(inner.size.x - 48, 42), 22, Color("ffe9a0"))
+		ci.draw_circle(inner.position + Vector2(inner.size.x - 48, 42 * k), 22 * k, Color("ffe9a0"))
 	var hill := PackedVector2Array()
 	var ground := PackedVector2Array()
 	for i in 14:
 		var x := inner.position.x + inner.size.x * i / 13.0
-		hill.append(Vector2(x, inner.position.y + 88 + sin(i * 0.9 + idx) * 18))
-		ground.append(Vector2(x, inner.position.y + 122 + sin(i * 0.6 + idx * 2.0) * 12))
+		hill.append(Vector2(x, inner.position.y + (88 + sin(i * 0.9 + idx) * 18) * k))
+		ground.append(Vector2(x, inner.position.y + (122 + sin(i * 0.6 + idx * 2.0) * 12) * k))
 	for arr in [hill, ground]:
 		arr.append(inner.end)
 		arr.append(inner.position + Vector2(0, inner.size.y))
@@ -95,7 +119,17 @@ func _draw_card(ci: CanvasItem, r: Rect2, idx: int) -> void:
 	ci.draw_colored_polygon(ground, t.ground)
 	ci.draw_polyline(ground.slice(0, 14), t.top, 10.0)
 	var font := ThemeDB.fallback_font
-	ci.draw_circle(inner.position + Vector2(32, 32), 25, Color("26262e"))
-	ci.draw_string(font, inner.position + Vector2(4, 44), str(idx + 1), HORIZONTAL_ALIGNMENT_CENTER, 56, 32, Color.WHITE)
+	if idx >= 200:
+		# 3D-only tracks wear a gold "3D" badge instead of a number
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color("ffd84a")
+		sb.set_corner_radius_all(14)
+		sb.set_border_width_all(3)
+		sb.border_color = Color("26262e")
+		ci.draw_style_box(sb, Rect2(inner.position + Vector2(6, 6), Vector2(70, 40)))
+		ci.draw_string(font, inner.position + Vector2(6, 37), "3D", HORIZONTAL_ALIGNMENT_CENTER, 70, 28, Color("26262e"))
+	else:
+		ci.draw_circle(inner.position + Vector2(32, 32), 25, Color("26262e"))
+		ci.draw_string(font, inner.position + Vector2(4, 44), str(idx + 1), HORIZONTAL_ALIGNMENT_CENTER, 56, 32, Color.WHITE)
 	ci.draw_string_outline(font, Vector2(inner.position.x, inner.end.y - 14), t.name, HORIZONTAL_ALIGNMENT_CENTER, inner.size.x, 25, 8, Color("26262e"))
 	ci.draw_string(font, Vector2(inner.position.x, inner.end.y - 14), t.name, HORIZONTAL_ALIGNMENT_CENTER, inner.size.x, 25, Color.WHITE)
