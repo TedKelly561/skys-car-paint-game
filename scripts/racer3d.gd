@@ -44,13 +44,16 @@ var lane_t := 0.0
 var pitch := 0.0
 var lean := 0.0
 var air_time := 0.0
+var honk_t := 0.0
+var engine: AudioStreamPlayer
+var quiet := false  # friend cars make no engine sound
 
 
 func setup(design: CarDesign, t: Track3D, start_off: float, start_d: float) -> void:
 	track = t
 	d = start_d
 	off = start_off
-	y = t.h(d)
+	y = t.h(d, off)
 	tilt = Node3D.new()
 	add_child(tilt)
 	car = Car3D.make(design)
@@ -113,6 +116,25 @@ func setup(design: CarDesign, t: Track3D, start_off: float, start_d: float) -> v
 	_place()
 
 
+## The engine hum; call once for cars a player drives.
+func start_engine() -> void:
+	if Sfx.get("engine") == null:
+		return
+	engine = AudioStreamPlayer.new()
+	engine.stream = Sfx.engine
+	engine.volume_db = -30.0
+	add_child(engine)
+	engine.play()
+
+
+## Beep! Every driver has its own horn sound, and the car puffs up for a moment.
+func honk() -> void:
+	if honk_t > 0.0:
+		return
+	honk_t = 0.35
+	Sfx.play("horn%d" % car.design.driver)
+
+
 func _particles(amount: int, life: float, size: float) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.amount = amount
@@ -163,6 +185,13 @@ func step(delta: float) -> void:
 	top *= top_mul
 	if muddy:
 		top *= 0.55
+	var wet := grounded and track.in_pond(d)
+	if wet:
+		top *= 0.75
+	# rolling downhill is a little faster
+	var slope := (track.base_h(d + 2.0) - track.base_h(d - 2.0)) / 4.0
+	top *= 1.0 + clampf(-slope * 1.2, 0.0, 0.22)
+	honk_t = maxf(0.0, honk_t - delta)
 	if gas:
 		speed += (26.0 if boost_t > 0.0 else 15.0) * delta
 	elif brake:
@@ -179,6 +208,9 @@ func step(delta: float) -> void:
 		yaw += steer * 1.9 * grip * delta
 	else:
 		yaw = move_toward(yaw, 0.0, 1.6 * delta)
+	# in a half-pipe the car slides back down toward the middle
+	if grounded:
+		yaw -= track.side_slope(d, off) * 0.9 * grip * delta
 	yaw = clampf(yaw, -MAX_YAW, MAX_YAW)
 	var heading := track.angle(d) + yaw
 	var old_d := d
@@ -195,8 +227,15 @@ func step(delta: float) -> void:
 	d = minf(d, track.length + 30.0)
 
 	# up and down
-	var ground := track.h(d)
-	if grounded:
+	var ground := track.h(d, off)
+	if grounded and track.in_tramp(d) and not finished:
+		# trampoline: boing!
+		grounded = false
+		air_time = 0.0
+		vy = 17.0 * sqrt(track.grav)
+		y += vy * delta
+		Sfx.play("boing")
+	elif grounded:
 		var gv := (ground - y) / delta
 		if gv < ground_vy - g * delta * 3.0 - 0.5 and ground_vy > 1.0:
 			# the road dropped away (the end of a ramp, or the top of a bump): fly
@@ -213,6 +252,9 @@ func step(delta: float) -> void:
 		air_time += delta
 		vy -= g * delta
 		y += vy * delta
+		if track.in_tunnel(d) and y > track.base_h(d) + 5.6:
+			y = track.base_h(d) + 5.6  # bump gently off a tunnel roof
+			vy = minf(vy, 0.0)
 		if y <= ground:
 			y = ground
 			grounded = true
@@ -234,7 +276,11 @@ func step(delta: float) -> void:
 			Sfx.play("splat")
 		mud = minf(1.0, mud + delta * 1.4)
 		car.mud = mud
-	if mud > 0.0 and track.in_wash(d):
+	if grounded and track.in_strip(d) and boost_t < 1.0 and not finished:
+		boost_t = 1.8
+		speed = maxf(speed, MAX_SPEED)
+		Sfx.play("boost")
+	if mud > 0.0 and (track.in_wash(d) or wet):
 		mud = 0.0
 		car.mud = 0.0
 		Sfx.play("wash")
@@ -243,12 +289,17 @@ func step(delta: float) -> void:
 			if d > b.x and d < b.x + 5.0 and absf(off - b.y) < 2.4 and boost_t < 1.0:
 				boost_t = 1.8
 				speed = maxf(speed, MAX_SPEED)
-				Sfx.play("flip")
-	splash.emitting = muddy and speed > 4.0
+				Sfx.play("boost")
+	splash.emitting = (muddy or wet) and speed > 4.0
+	splash.color = Color("6b4423") if muddy else Color("bfe8ff")
 	trail.emitting = grounded and speed > 9.0
 	sparkle.emitting = car.design.glitter and speed > 3.0
 	flame.emitting = boost_t > 0.0
 
+	if engine:
+		engine.pitch_scale = clampf(0.7 + speed / 22.0, 0.7, 2.6)
+		var loud := -40.0 if finished else (-15.0 if gas else -21.0)
+		engine.volume_db = lerpf(engine.volume_db, loud, 1.0 - exp(-6.0 * delta))
 	if not finished and d >= track.finish_d:
 		finished = true
 		reached_finish.emit()
@@ -261,16 +312,19 @@ func _place(delta := 0.0) -> void:
 	rotation.y = -heading
 	var want := 0.0
 	if grounded:
-		want = atan((track.h(d + 1.6) - track.h(d - 1.6)) / 3.2)
+		want = atan((track.h(d + 1.6, off) - track.h(d - 1.6, off)) / 3.2)
 	else:
 		want = clampf(atan2(vy, maxf(speed, 6.0)) * 0.8, -0.6, 0.6)
 	var k := 1.0 if delta == 0.0 else 1.0 - exp(-12.0 * delta)
 	pitch = lerp_angle(pitch, want, k)
-	lean = lerpf(lean, -steer * 0.07 * clampf(speed / 15.0, 0.0, 1.0), k)
+	var bank := atan(track.side_slope(d, off)) if grounded else 0.0
+	lean = lerpf(lean, -steer * 0.07 * clampf(speed / 15.0, 0.0, 1.0) - bank, k)
+	var puff := 1.0 + 0.16 * sin(honk_t / 0.35 * PI) if honk_t > 0.0 else 1.0
+	tilt.scale = Vector3.ONE * puff
 	tilt.rotation = Vector3(pitch, -spin, lean)
 	if car:
 		car.spin_wheels(speed * delta / maxf(0.2, car.wheel_radius))
-	var gy := track.h(d)
+	var gy := track.h(d, off)
 	shadow.global_position = Vector3(position.x, gy + 0.06, position.z)
 	var s := clampf(1.0 - (y - gy) * 0.08, 0.4, 1.0)
 	shadow.scale = Vector3(1.45 * s, 1, 2.4 * s)

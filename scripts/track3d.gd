@@ -11,6 +11,51 @@ const RAMP_LEN := 14.0
 const BIG_RAMP_LEN := 20.0
 const MUD_LEN := 18.0
 const START_D := 24.0
+const PIPE_H := 4.5  # how high the sides of a half-pipe curl up
+const BOOST_LEN := 9.0
+const TRAMP_LEN := 5.0
+const POND_LEN := 30.0
+
+## Tracks that only exist in 3D. They use pieces the side-view tracks cannot have:
+## half-pipes to swoosh up the sides of, long tunnels, and roads that run downhill.
+const EXTRA := [
+	{
+		"name": "Dino Mountain", "kind": "dino", "seed": 211, "length": 21000.0, "gravity": 1.0, "amp": 60.0, "wave": 500.0, "drop": 90.0, "curve": 1.25,
+		"sky_top": Color("ff8a4a"), "sky_bot": Color("ffe9b0"), "hill1": Color("c98a5a"), "hill2": Color("a86a44"),
+		"ground": Color("7a4a2a"), "top": Color("9ab83a"), "deco": ["palm", "dino", "bone", "rock", "palm", "dino"],
+		"features": ["tunnel", "bigramp", "pipe", "mud", "wash", "hoop", "mountain", "longtunnel", "tramp", "boost", "bigramp", "pipe", "ramp", "pond", "hoop", "boost", "tunnel"],
+	},
+	{
+		"name": "Swamp Slide", "kind": "swamp", "seed": 223, "length": 20000.0, "gravity": 1.0, "amp": 40.0, "wave": 520.0, "curve": 1.2,
+		"sky_top": Color("3f6b57"), "sky_bot": Color("b9d6a0"), "hill1": Color("4f8a5c"), "hill2": Color("3a6e4a"),
+		"ground": Color("4a3a26"), "top": Color("6f9a3a"), "deco": ["reed", "swamptree", "mushroom", "mushroom", "swamptree"],
+		"features": ["pipe", "pond", "tramp", "pipe", "mud", "wash", "longtunnel", "hoop", "pipe", "waves", "pond", "tramp", "boost", "pipe", "mud", "pond"],
+	},
+	{
+		"name": "Star Tunnel", "kind": "space", "seed": 227, "length": 22000.0, "gravity": 0.5, "amp": 70.0, "wave": 400.0,
+		"sky_top": Color("0b0b2a"), "sky_bot": Color("2a1f5a"), "hill1": Color("5a5a78"), "hill2": Color("44445e"),
+		"ground": Color("6e6e84"), "top": Color("c4c4d6"), "deco": ["crater", "rock", "flag", "crater", "alienplant", "alienplant"],
+		"features": ["longtunnel", "boost", "hoop", "tunnel", "tramp", "pipe", "bigramp", "longtunnel", "boost", "hoop", "table", "tunnel", "tramp", "bigramp", "pipe", "boost", "longtunnel"],
+	},
+	{
+		"name": "Volcano Run", "kind": "lava", "seed": 229, "length": 22000.0, "gravity": 1.0, "amp": 80.0, "wave": 420.0, "drop": 110.0, "curve": 1.2, "far": "hills",
+		"sky_top": Color("2a0a14"), "sky_bot": Color("c8421f"), "hill1": Color("5a1f1f"), "hill2": Color("3a1414"),
+		"ground": Color("3a2a2a"), "top": Color("ff8a2a"), "deco": ["lavarock", "bone", "lavarock", "dino", "lavarock"],
+		"features": ["bigramp", "boost", "mountain", "tunnel", "hoop", "pipe", "bigramp", "waves", "boost", "longtunnel", "tramp", "bigramp", "pipe", "hoop", "boost", "bigramp"],
+	},
+	{
+		"name": "Ice Slide", "kind": "snow", "seed": 233, "length": 22000.0, "gravity": 1.0, "amp": 50.0, "wave": 560.0, "drop": 100.0, "curve": 1.3,
+		"sky_top": Color("6a9eea"), "sky_bot": Color("eaf6ff"), "hill1": Color("d6e6f5"), "hill2": Color("b4cde6"),
+		"ground": Color("8fb4d9"), "top": Color("ffffff"), "deco": ["pine", "pine", "snowman", "rock", "pine"],
+		"features": ["pipe", "pipe", "hoop", "tunnel", "pipe", "boost", "waves", "pipe", "tramp", "longtunnel", "pipe", "bigramp", "pipe", "boost", "hoop", "pipe"],
+	},
+	{
+		"name": "Comet Coaster", "kind": "galaxy", "seed": 239, "length": 24000.0, "gravity": 0.6, "amp": 110.0, "wave": 440.0, "curve": 1.4,
+		"sky_top": Color("14083a"), "sky_bot": Color("7a2a9a"), "hill1": Color("4a2a8a"), "hill2": Color("38206e"),
+		"ground": Color("3a2a7a"), "top": Color("ff7ab8"), "deco": ["crystal", "alienplant", "crystal", "crater"],
+		"features": ["waves", "hoop", "pipe", "mountain", "tramp", "boost", "bigramp", "longtunnel", "pipe", "hoop", "waves", "tramp", "boost", "bigramp", "pipe", "tunnel", "hoop", "mountain"],
+	},
+]
 
 var recipe: Dictionary
 var kind := "day"
@@ -23,7 +68,14 @@ var feats: Array = []  # each {kind, d0, len, h}
 var ramps: Array = []
 var muds: Array[float] = []
 var washes: Array[float] = []
-var boosts: Array[Vector2] = []  # x = d, y = off
+var boosts: Array[Vector2] = []  # small boost pads in one lane: x = d, y = off
+var strips: Array[float] = []  # boost strips right across the road
+var tramps: Array[float] = []
+var ponds: Array[float] = []
+var pipes: Array = []  # each {d0, len}
+var tunnels: Array = []  # each {d0, len}
+var hoops: Array[Vector3] = []  # middle of each hoop
+var drop := 0.0  # how many meters the whole road runs downhill
 var star_points: Array[Vector3] = []
 var water_y := -50.0
 var noise := FastNoiseLite.new()
@@ -53,7 +105,8 @@ func build(r: Dictionary) -> void:
 	_p4 = rng.randf() * TAU
 	_amp = r.amp * 0.035
 	_wl = r.wave * 0.09
-	_cur_a = rng.randf_range(15.0, 20.0)
+	_cur_a = rng.randf_range(15.0, 20.0) * float(r.get("curve", 1.0))
+	drop = float(r.get("drop", 0.0))
 	_cur_l = rng.randf_range(52.0, 68.0)
 	match kind:
 		"swamp", "sea":
@@ -66,6 +119,7 @@ func build(r: Dictionary) -> void:
 		far = "cloud"
 	if r.name == "Beach Blast":
 		far = "water"
+	far = r.get("far", far)
 
 	# where the ramps, mud and other pieces go
 	var placed: Array = []
@@ -87,6 +141,32 @@ func build(r: Dictionary) -> void:
 				f.len = RAMP_LEN
 				f.h = 2.2
 				ramps.append(f)
+			"hoop":
+				f.len = RAMP_LEN
+				f.h = 2.8
+				ramps.append(f)
+			"boost":
+				f.len = BOOST_LEN + 4.0
+				strips.append(f.d0 + 2.0)
+			"tramp":
+				f.len = TRAMP_LEN + 4.0
+				tramps.append(f.d0 + 2.0)
+			"pond":
+				f.len = POND_LEN
+				ponds.append(f.d0)
+			"waves", "table":
+				f.len = 40.0
+			"mountain":
+				f.len = 44.0
+			"tunnel":
+				f.len = 34.0
+				tunnels.append(f)
+			"longtunnel":
+				f.len = 80.0
+				tunnels.append(f)
+			"pipe":
+				f.len = 56.0
+				pipes.append(f)
 			"bigramp":
 				f.len = BIG_RAMP_LEN
 				f.h = 3.6
@@ -138,6 +218,8 @@ func angle(d: float) -> float:
 ## Road height without ramps.
 func base_h(d: float) -> float:
 	var y := _fade(d) * (sin(d / _wl + _p1) * _amp + sin(d / (_wl * 0.37) + _p2) * _amp * 0.3)
+	if drop > 0.0:
+		y -= drop * smoothstep(60.0, finish_d - 40.0, d)
 	for f in feats:
 		if d <= f.d0 or d >= f.d0 + f.len:
 			continue
@@ -149,12 +231,43 @@ func base_h(d: float) -> float:
 				y -= 3.0 * sin(u * PI) * sin(u * PI)
 			"bumps":
 				y += 0.32 * sin(u * PI * 4.0) * sin(u * PI * 4.0)
+			"waves":
+				y += 2.0 * sin(u * PI * 3.0) * sin(u * PI * 3.0)
+			"mountain":
+				y += 6.0 * sin(u * PI) * sin(u * PI)
+			"table":
+				y += 3.2 * smoothstep(0.0, 0.28, u) * (1.0 - smoothstep(0.72, 1.0, u))
+			"pond":
+				y -= 2.6 * sin(u * PI) * sin(u * PI)
 	return y
 
 
+## How strongly the road is curled into a half-pipe at d (0 = flat, 1 = full).
+func pipe(d: float) -> float:
+	for f in pipes:
+		if d > f.d0 and d < f.d0 + f.len:
+			var u: float = (d - f.d0) / f.len
+			return smoothstep(0.0, 0.2, u) * (1.0 - smoothstep(0.8, 1.0, u))
+	return 0.0
+
+
+## How much higher the road is at `off` from the middle (only inside a half-pipe).
+func side_h(d: float, off: float) -> float:
+	var p := pipe(d)
+	if p <= 0.0:
+		return 0.0
+	var x := off / HALF_W
+	return p * PIPE_H * x * x
+
+
+## Sideways slope of the road under a car at (d, off).
+func side_slope(d: float, off: float) -> float:
+	return pipe(d) * PIPE_H * 2.0 * off / (HALF_W * HALF_W)
+
+
 ## The height a car drives on: the road plus any ramp.
-func h(d: float) -> float:
-	var y := base_h(d)
+func h(d: float, off := 0.0) -> float:
+	var y := base_h(d) + side_h(d, off)
 	for f in ramps:
 		if d > f.d0 and d <= f.d0 + f.len:
 			y += f.h * (d - f.d0) / f.len
@@ -162,7 +275,39 @@ func h(d: float) -> float:
 
 
 func pos(d: float, off: float, up := 0.0) -> Vector3:
-	return Vector3(cx(d) + off, h(d) + up, -d)
+	return Vector3(cx(d) + off, h(d, off) + up, -d)
+
+
+func pond_level(p: float) -> float:
+	return maxf(base_h(p + 0.5), base_h(p + POND_LEN - 0.5)) - 0.5
+
+
+func in_pond(d: float) -> bool:
+	for p in ponds:
+		if d > p + 5.0 and d < p + POND_LEN - 5.0:
+			return true
+	return false
+
+
+func in_strip(d: float) -> bool:
+	for b in strips:
+		if d > b and d < b + BOOST_LEN:
+			return true
+	return false
+
+
+func in_tramp(d: float) -> bool:
+	for t in tramps:
+		if d > t and d < t + TRAMP_LEN:
+			return true
+	return false
+
+
+func in_tunnel(d: float) -> bool:
+	for f in tunnels:
+		if d > f.d0 and d < f.d0 + f.len:
+			return true
+	return false
 
 
 func in_mud(d: float) -> bool:
@@ -182,7 +327,7 @@ func in_wash(d: float) -> bool:
 ## Height of the land beside the road at sideways distance `off` from the middle.
 func land_h(d: float, off: float) -> float:
 	var a := absf(off)
-	var near := base_h(d) - 0.12
+	var near := base_h(d) - 0.12 + pipe(d) * PIPE_H
 	var t := clampf((a - (HALF_W + 1.5)) / 24.0, 0.0, 1.0)
 	t = t * t * (3.0 - 2.0 * t)
 	var nz := noise.get_noise_2d(d, off * 1.0 + cx(d))
@@ -218,6 +363,46 @@ func _place_pickups(placed: Array) -> void:
 			if is_equal_approx(f.d0, d0):
 				span = f.len
 		match kind_here:
+			"hoop":
+				# a ring in the air after the ramp, full of stars
+				var top := h(d0 + span)
+				var dd := d0 + span + 11.0
+				var mid := Vector3(cx(dd), top + 2.6, -dd)
+				hoops.append(mid)
+				for j in 3:
+					star_points.append(mid + Vector3((j - 1) * 1.7, 0.0, 0.0))
+				star_points.append(Vector3(cx(dd - 6.0), top + 2.0, -(dd - 6.0)))
+				span += 26.0
+			"tramp":
+				# a tall arc of stars above the trampoline
+				var vy := 17.0 * sqrt(grav)
+				var gg := 23.0 * grav
+				var air := 2.0 * vy / gg
+				for j in 5:
+					var tt := (j + 0.5) / 5.0 * air
+					var dd := d0 + 4.5 + 25.0 * tt
+					star_points.append(Vector3(cx(dd), base_h(d0 + 4.5) + vy * tt - 0.5 * gg * tt * tt + 1.0, -dd))
+				span += 25.0 * air
+			"pipe":
+				# stars up both sides of the half-pipe, so she swooshes up to get them
+				for j in 6:
+					var dd := d0 + 10.0 + j * 7.0
+					star_points.append(pos(dd, 4.6 * sin(j * 1.05), 1.1))
+			"tunnel", "longtunnel":
+				var n2 := int(span / 9.0)
+				for j in n2:
+					var dd := d0 + 5.0 + j * 9.0
+					star_points.append(pos(dd, 3.5 * sin(j * 1.3 + d0), 1.1))
+			"boost":
+				for j in 3:
+					star_points.append(pos(d0 + 14.0 + j * 7.0, 0.0, 1.1))
+				span += 22.0
+			"pond":
+				for j in 3:
+					star_points.append(pos(d0 + 9.0 + j * 6.0, (j - 1) * 3.0, 1.3))
+			"mountain", "table", "waves":
+				for j in 3:
+					star_points.append(pos(d0 + span * 0.5 - 6.0 + j * 6.0, 0.0, 1.1))
 			"ramp", "bigramp":
 				# an arc of stars through the air after the ramp
 				var top := h(d0 + span)
@@ -280,19 +465,33 @@ func _build_road() -> void:
 		var shade := road if i % 8 < 4 else road.darkened(0.06)
 		if kind == "galaxy":
 			shade = Color.from_hsv(fposmod(d / 120.0, 1.0), 0.55, 0.75 if i % 8 < 4 else 0.68)
-		mb.quad(a + Vector3(-HALF_W, 0, 0), a + Vector3(HALF_W, 0, 0), b + Vector3(HALF_W, 0, 0), b + Vector3(-HALF_W, 0, 0), shade)
+		var curled := pipe(d) > 0.0 or pipe(d2) > 0.0
+		var segs := 10 if curled else 1
+		for sg in segs:
+			var x0 := -HALF_W + 2.0 * HALF_W * sg / segs
+			var x1 := -HALF_W + 2.0 * HALF_W * (sg + 1) / segs
+			var sc := shade
+			if curled and sg % 2 == 0:
+				sc = shade.lightened(0.08)
+			mb.quad(a + Vector3(x0, side_h(d, x0), 0), a + Vector3(x1, side_h(d, x1), 0), b + Vector3(x1, side_h(d2, x1), 0), b + Vector3(x0, side_h(d2, x0), 0), sc)
+		var lift_a := Vector3(0, side_h(d, HALF_W), 0)
+		var lift_b := Vector3(0, side_h(d2, HALF_W), 0)
 		# dashed lines between the three lanes
 		if i % 6 < 3:
 			for lx in [-2.0, 2.0]:
-				mb.quad(a + Vector3(lx - 0.12, 0.03, 0), a + Vector3(lx + 0.12, 0.03, 0), b + Vector3(lx + 0.12, 0.03, 0), b + Vector3(lx - 0.12, 0.03, 0), line)
+				var la := Vector3(0, side_h(d, lx) + 0.03, 0)
+				var lb := Vector3(0, side_h(d2, lx) + 0.03, 0)
+				mb.quad(a + la + Vector3(lx - 0.12, 0, 0), a + la + Vector3(lx + 0.12, 0, 0), b + lb + Vector3(lx + 0.12, 0, 0), b + lb + Vector3(lx - 0.12, 0, 0), line)
 		# bumpy kerbs along both edges
 		var kc := kerb_a if (i / 2) % 2 == 0 else kerb_b
 		for sgn in [-1.0, 1.0]:
 			var e0: float = sgn * HALF_W
 			var e1: float = sgn * (HALF_W + 0.9)
-			mb.quad(a + Vector3(e0, 0, 0), a + Vector3(e0, 0.35, 0), b + Vector3(e0, 0.35, 0), b + Vector3(e0, 0, 0), kc)
-			mb.quad(a + Vector3(e0, 0.35, 0), a + Vector3(e1, 0.35, 0), b + Vector3(e1, 0.35, 0), b + Vector3(e0, 0.35, 0), kc)
-			mb.quad(a + Vector3(e1, 0.35, 0), a + Vector3(e1, -1.2, 0), b + Vector3(e1, -1.2, 0), b + Vector3(e1, 0.35, 0), kc.darkened(0.2))
+			var ka := a + lift_a
+			var kb := b + lift_b
+			mb.quad(ka + Vector3(e0, 0, 0), ka + Vector3(e0, 0.35, 0), kb + Vector3(e0, 0.35, 0), kb + Vector3(e0, 0, 0), kc)
+			mb.quad(ka + Vector3(e0, 0.35, 0), ka + Vector3(e1, 0.35, 0), kb + Vector3(e1, 0.35, 0), kb + Vector3(e0, 0.35, 0), kc)
+			mb.quad(ka + Vector3(e1, 0.35, 0), ka + Vector3(e1, -1.2, 0), kb + Vector3(e1, -1.2, 0), kb + Vector3(e1, 0.35, 0), kc.darkened(0.2))
 		d = d2
 		i += 1
 	add_child(mb.instance())
@@ -372,7 +571,7 @@ func _strip(mb: MB3D, d0: float, d1: float, x0: float, x1: float, up: float, col
 		var d2 := minf(d + 1.0, d1)
 		var ya := (h(d) if use_ramp else base_h(d)) + up
 		var yb := (h(d2) if use_ramp else base_h(d2)) + up
-		mb.quad(Vector3(cx(d) + x0, ya, -d), Vector3(cx(d) + x1, ya, -d), Vector3(cx(d2) + x1, yb, -d2), Vector3(cx(d2) + x0, yb, -d2), col)
+		mb.quad(Vector3(cx(d) + x0, ya + side_h(d, x0), -d), Vector3(cx(d) + x1, ya + side_h(d, x1), -d), Vector3(cx(d2) + x1, yb + side_h(d2, x1), -d2), Vector3(cx(d2) + x0, yb + side_h(d2, x0), -d2), col)
 		d = d2
 
 
@@ -445,6 +644,45 @@ func _build_pieces() -> void:
 		drops.position = base + Vector3(0, 6.0, 0)
 		drops.rotation.y = -ang
 		add_child(drops)
+	# boost strips right across the road
+	for b in strips:
+		_strip(glow, b, b + BOOST_LEN, -HALF_W + 0.2, HALF_W - 0.2, 0.05, Color("3ae0ff"))
+		for j in 4:
+			var dd := b + 0.6 + j * 2.1
+			for lx in [-4.0, 0.0, 4.0]:
+				glow.tri(pos(dd, lx - 1.3, 0.09), pos(dd, lx + 1.3, 0.09), pos(dd + 1.6, lx, 0.09), Color("fff06a"))
+	# trampolines
+	for t in tramps:
+		_strip(mb, t - 0.4, t + TRAMP_LEN + 0.4, -HALF_W + 0.1, HALF_W - 0.1, 0.05, Color("26262e"))
+		_strip(mb, t, t + TRAMP_LEN, -HALF_W + 0.6, HALF_W - 0.6, 0.12, Color("ff5fa2"))
+		_strip(mb, t + 1.0, t + TRAMP_LEN - 1.0, -HALF_W + 1.8, HALF_W - 1.8, 0.16, Color("ffe14a"))
+		for sgn in [-1.0, 1.0]:
+			for j in 3:
+				mb.ball(pos(t + 0.5 + j * 2.0, sgn * (HALF_W - 0.2), 0.3), Vector3.ONE * 0.4, Color("4a7dff"), 6)
+	# ponds: a dip full of water to splash through
+	var water := MB3D.new()
+	for p in ponds:
+		var lvl := pond_level(p)
+		var d := p
+		while d < p + POND_LEN:
+			var d2 := d + 1.0
+			if base_h(d) < lvl or base_h(d2) < lvl:
+				water.quad(Vector3(cx(d) - HALF_W, lvl, -d), Vector3(cx(d) + HALF_W, lvl, -d), Vector3(cx(d2) + HALF_W, lvl, -d2), Vector3(cx(d2) - HALF_W, lvl, -d2), Color(0.35, 0.75, 1.0, 0.62))
+			d = d2
+		for j in 4:
+			var dd := p + 8.0 + j * 4.5
+			mb.cyl(Vector3(cx(dd) + sin(j * 2.0) * 4.0, lvl - 0.02, -dd), 0.8, 0.8, 0.06, Color("4fae4a"), Vector3.ZERO, 8)
+	if not water.is_empty():
+		add_child(water.instance(false, true))
+	# hoops in the air
+	for hp in hoops:
+		var ang := angle(-hp.z)
+		for sgn in [-1.0, 1.0]:
+			mb.cyl(Vector3(hp.x + sgn * (HALF_W + 0.6) * cos(ang), base_h(-hp.z) - 0.5, hp.z), 0.3, 0.3, hp.y - base_h(-hp.z) + 0.5, Color("dfe3ec"), Vector3.ZERO, 6)
+		glow.torus(hp, 3.3, 4.1, Color("ff5fa2"), Vector3(PI / 2, -ang, 0))
+		glow.torus(hp, 4.1, 4.5, Color("ffe14a"), Vector3(PI / 2, -ang, 0))
+		mb.box(hp + Vector3(0, -0.2, 0), Vector3((HALF_W + 0.6) * 2.0, 0.25, 0.25), Color("dfe3ec"), Vector3(0, -ang, 0))
+	_build_tunnels()
 	# boost pads
 	for b in boosts:
 		_strip(glow, b.x, b.x + 5.0, b.y - 1.6, b.y + 1.6, 0.05, Color("3ae0ff"))
@@ -472,3 +710,114 @@ func _build_pieces() -> void:
 	add_child(mb.instance())
 	if not glow.is_empty():
 		add_child(glow.instance(true))
+
+
+## Tunnels: each kind of world gets its own. Dinosaur worlds have a rib cage,
+## space has glowing rings, swamps a hollow log, snow an ice cave.
+func _build_tunnels() -> void:
+	var solid := MB3D.new()
+	var glow := MB3D.new()
+	var glass := MB3D.new()
+	var rad := HALF_W + 2.4
+	var style := "rock"
+	match kind:
+		"dino", "lava":
+			style = "ribs"
+		"space", "galaxy":
+			style = "rings"
+		"swamp":
+			style = "log"
+		"snow", "sea":
+			style = "ice"
+	var wall: Color = (recipe.hill2 as Color).darkened(0.25)
+	if style == "log":
+		wall = Color("5a4028")
+	for f in tunnels:
+		var d0: float = f.d0 + 1.0
+		var d1: float = f.d0 + f.len - 1.0
+		var arc := 12
+		var d := d0
+		var k := 0
+		while d < d1 - 0.01:
+			var d2 := minf(d + 2.0, d1)
+			var ca := Vector3(cx(d), base_h(d) - 0.3, -d)
+			var cb := Vector3(cx(d2), base_h(d2) - 0.3, -d2)
+			match style:
+				"ribs":
+					if k % 2 == 0:
+						for j in arc + 1:
+							var a := PI * j / arc
+							solid.ball(ca + Vector3(cos(a) * rad, sin(a) * rad * 0.9, 0), Vector3.ONE * (0.75 - 0.25 * absf(cos(a))), Color("f4ecd8"), 6)
+					solid.ball((ca + cb) * 0.5 + Vector3(0, rad * 0.9 + 0.5, 0), Vector3(0.9, 0.8, 1.2), Color("e8dcc0"), 6)
+				"rings":
+					if k % 2 == 0:
+						var col: Color = [Color("3ae0ff"), Color("ff7ab8"), Color("ffe14a"), Color("8aff8a")][(k / 2) % 4]
+						for j in arc:
+							var a0 := PI * j / arc
+							var a1 := PI * (j + 1) / arc
+							var p0 := ca + Vector3(cos(a0) * rad, sin(a0) * rad * 0.9, 0)
+							var p1 := ca + Vector3(cos(a1) * rad, sin(a1) * rad * 0.9, 0)
+							glow.quad(p0 + Vector3(0, 0, 0.35), p1 + Vector3(0, 0, 0.35), p1 - Vector3(0, 0, 0.35), p0 - Vector3(0, 0, 0.35), col)
+					for j in arc:
+						var a0 := PI * j / arc
+						var a1 := PI * (j + 1) / arc
+						glass.quad(ca + Vector3(cos(a0) * rad, sin(a0) * rad * 0.9, 0), ca + Vector3(cos(a1) * rad, sin(a1) * rad * 0.9, 0), cb + Vector3(cos(a1) * rad, sin(a1) * rad * 0.9, 0), cb + Vector3(cos(a0) * rad, sin(a0) * rad * 0.9, 0), Color(0.6, 0.8, 1.0, 0.12))
+				_:
+					for j in arc:
+						var a0 := PI * j / arc
+						var a1 := PI * (j + 1) / arc
+						var col := wall if (j + k) % 2 == 0 else wall.lightened(0.07)
+						var target := glass if style == "ice" else solid
+						if style == "ice":
+							col = Color(0.75, 0.9, 1.0, 0.5 if (j + k) % 2 == 0 else 0.4)
+						target.quad(ca + Vector3(cos(a0) * rad, sin(a0) * rad * 0.9, 0), ca + Vector3(cos(a1) * rad, sin(a1) * rad * 0.9, 0), cb + Vector3(cos(a1) * rad, sin(a1) * rad * 0.9, 0), cb + Vector3(cos(a0) * rad, sin(a0) * rad * 0.9, 0), col)
+					# little lights along the roof
+					if k % 3 == 1:
+						glow.ball(ca + Vector3(0, rad * 0.9 - 0.4, 0), Vector3.ONE * 0.45, Color("ffe9a0") if style != "ice" else Color("bfe8ff"), 6)
+					if style == "log" and k % 4 == 2:
+						for sgn in [-1.0, 1.0]:
+							glow.ball(ca + Vector3(sgn * (rad - 0.6), 2.2, 0), Vector3(0.5, 0.35, 0.5), Color("c8ff7a"), 6)
+			d = d2
+			k += 1
+		# a thick rim at both ends
+		for dd: float in [d0, d1]:
+			var cc := Vector3(cx(dd), base_h(dd) - 0.3, -dd)
+			var rim: Color = wall.lightened(0.25)
+			match style:
+				"ribs":
+					rim = Color("f4ecd8")
+				"rings":
+					rim = Color("ffffff")
+				"ice":
+					rim = Color("e8f6ff")
+			for j in arc + 1:
+				var a := PI * j / arc
+				(glow if style == "rings" else solid).ball(cc + Vector3(cos(a) * (rad + 0.3), sin(a) * (rad * 0.9 + 0.3), 0), Vector3.ONE * 1.0, rim, 6)
+		if style == "ribs":
+			# a friendly dinosaur skull over the way in
+			var top := Vector3(cx(d0), base_h(d0) + rad * 0.9 + 2.2, -d0 + 1.0)
+			solid.ball(top, Vector3(3.2, 2.4, 3.4), Color("f4ecd8"), 10)
+			solid.ball(top + Vector3(0, -1.0, 2.6), Vector3(2.2, 1.2, 2.4), Color("f4ecd8"), 8)
+			for sgn in [-1.0, 1.0]:
+				solid.ball(top + Vector3(sgn * 1.3, 0.5, 2.6), Vector3(0.8, 0.9, 0.6), Color("26262e"), 6)
+				for j in 3:
+					solid.cyl(top + Vector3(sgn * (0.5 + j * 0.6), -2.6, 4.2), 0.0, 0.25, 0.8, Color.WHITE, Vector3.ZERO, 5)
+		elif style == "log":
+			for j in 5:
+				var dd := d0 + 4.0 + j * (d1 - d0 - 8.0) / 4.0
+				var base := Vector3(cx(dd) + sin(j * 2.0) * 3.0, base_h(dd) + rad * 0.9 - 0.5, -dd)
+				solid.cyl(base, 0.35, 0.25, 1.3, Color("fff4d6"))
+				solid.ball(base + Vector3(0, 1.3, 0), Vector3(1.1, 0.65, 1.1), Color("ff4d4d"))
+	if not solid.is_empty():
+		add_child(solid.instance())
+	if not glow.is_empty():
+		add_child(glow.instance(true))
+	if not glass.is_empty():
+		add_child(glass.instance(false, true))
+
+
+## The recipe for a track number: 200 and up are the 3D-only tracks.
+static func recipe_for(index: int) -> Dictionary:
+	if index >= 200:
+		return EXTRA[clampi(index - 200, 0, EXTRA.size() - 1)]
+	return Game.recipe()

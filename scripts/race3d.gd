@@ -22,6 +22,8 @@ var jump_held: Array[bool] = [false, false]
 var spin_held: Array[bool] = [false, false]
 var jump_taps: Array[int] = [0, 0]
 var spin_taps: Array[int] = [0, 0]
+var horn_taps: Array[int] = [0, 0]
+var horn_held: Array[bool] = [false, false]
 var done := false
 var time := 0.0
 var hud: Hud
@@ -86,11 +88,15 @@ class Hud extends Control:
 			var bp: Vector2 = race.spot(i, "brake")
 			draw_circle(bp, 40, Color(1, 0.3, 0.3, 0.8 if me.brake else 0.4))
 			draw_rect(Rect2(bp - Vector2(15, 15), Vector2(30, 30)), Color.WHITE)
+			var hp: Vector2 = race.spot(i, "horn")
+			draw_circle(hp, 46, Color(0.95, 0.55, 0.3, 0.8 if me.honk_t > 0.0 else 0.45))
+			Draw.icon(self, "horn", Rect2(hp - Vector2(28, 28), Vector2(56, 56)), Color.WHITE)
 			var pads := Input.get_connected_joypads().size()
 			if pads > i or (race.racers.size() == 1 and pads > 0):
 				_pad_label("A", gp + Vector2(52, -52), Color("6fd86a"))
 				_pad_label("Y", jp + Vector2(40, -42), Color("ffe14a"))
-				_pad_label("X", sp + Vector2(36, -38), Color("6aa8ff"))
+				_pad_label("RB", sp + Vector2(36, -38), Color("dfe3ec"))
+				_pad_label("X", hp + Vector2(36, -36), Color("6aa8ff"))
 				_pad_label("B", bp + Vector2(30, -32), Color("ff6a5a"))
 		if race.racers.size() == 2:
 			draw_rect(Rect2(0, 396, 1280, 8), Color("26262e"))
@@ -99,7 +105,7 @@ class Hud extends Control:
 func _ready() -> void:
 	size = Vector2(1280, 800)
 	Game.cursor_enabled = false
-	var recipe: Dictionary = Game.recipe()
+	var recipe: Dictionary = Track3D.recipe_for(Game.track_index)
 	var n := Game.players
 
 	world = Node3D.new()
@@ -161,6 +167,7 @@ func _ready() -> void:
 		world.add_child(racer)
 		racer.setup(designs[i], track, (-2.5 + i * 5.0) if n == 2 else 0.0, Track3D.START_D)
 		racers.append(racer)
+		racer.start_engine()
 		racer.tricked.connect(func() -> void:
 			racer.stars += 1
 			Sfx.play("flip"))
@@ -175,7 +182,7 @@ func _ready() -> void:
 			fd.wheel = (i + 1) % Game.wheels.size()
 			var f := Racer3D.new()
 			world.add_child(f)
-			f.setup(fd, track, -4.0 + i * 8.0, Track3D.START_D + 5.0)
+			f.setup(fd, track, -4.0 + i * 8.0, Track3D.START_D + 14.0)
 			f.lane = -4.0 + i * 8.0
 			friends.append(f)
 	_ambient(recipe)
@@ -273,6 +280,8 @@ func spot(i: int, what: String) -> Vector2:
 			return Vector2(r.end.x - 226, by - 122)
 		"brake":
 			return Vector2(r.end.x - 84, by - 138)
+		"horn":
+			return Vector2(r.position.x + 92, by - 132)
 	return Vector2.ZERO
 
 
@@ -313,18 +322,21 @@ func _physics_process(delta: float) -> void:
 		var brake := false
 		var jump := false
 		var spin := false
+		var horn := false
 		var steer := 0.0
 		if solo or i == 0:
 			gas = gas or Input.is_physical_key_pressed(KEY_W)
 			brake = brake or Input.is_physical_key_pressed(KEY_S)
 			jump = jump or Input.is_physical_key_pressed(KEY_SPACE)
 			spin = spin or Input.is_physical_key_pressed(KEY_Q) or Input.is_physical_key_pressed(KEY_E)
+			horn = horn or Input.is_physical_key_pressed(KEY_H)
 			steer += float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
 		if solo or i == 1:
 			gas = gas or Input.is_physical_key_pressed(KEY_UP)
 			brake = brake or Input.is_physical_key_pressed(KEY_DOWN)
 			jump = jump or Input.is_physical_key_pressed(KEY_SHIFT) or Input.is_physical_key_pressed(KEY_ENTER)
 			spin = spin or Input.is_physical_key_pressed(KEY_COMMA) or Input.is_physical_key_pressed(KEY_PERIOD)
+			horn = horn or Input.is_physical_key_pressed(KEY_SLASH)
 			steer += float(Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_LEFT))
 		var mine: Array = pads if solo else (pads.slice(i, i + 1))
 		for dv: int in mine:
@@ -335,7 +347,8 @@ func _physics_process(delta: float) -> void:
 			gas = gas or Input.is_joy_button_pressed(dv, JOY_BUTTON_A) or Input.get_joy_axis(dv, JOY_AXIS_TRIGGER_RIGHT) > 0.3
 			brake = brake or Input.is_joy_button_pressed(dv, JOY_BUTTON_B) or Input.get_joy_axis(dv, JOY_AXIS_TRIGGER_LEFT) > 0.3
 			jump = jump or Input.is_joy_button_pressed(dv, JOY_BUTTON_Y)
-			spin = spin or Input.is_joy_button_pressed(dv, JOY_BUTTON_X) or Input.is_joy_button_pressed(dv, JOY_BUTTON_LEFT_SHOULDER) or Input.is_joy_button_pressed(dv, JOY_BUTTON_RIGHT_SHOULDER)
+			spin = spin or Input.is_joy_button_pressed(dv, JOY_BUTTON_LEFT_SHOULDER) or Input.is_joy_button_pressed(dv, JOY_BUTTON_RIGHT_SHOULDER)
+			horn = horn or Input.is_joy_button_pressed(dv, JOY_BUTTON_X)
 		for p: Vector2 in touches.values():
 			if not rects[i].has_point(p):
 				continue
@@ -345,6 +358,8 @@ func _physics_process(delta: float) -> void:
 				spin = true
 			elif p.distance_to(spot(i, "brake")) < 54.0:
 				brake = true
+			elif p.distance_to(spot(i, "horn")) < 56.0:
+				horn = true
 			elif p.x < rects[i].position.x + 170.0:
 				steer -= 1.0
 			elif p.x < rects[i].position.x + 420.0:
@@ -364,6 +379,10 @@ func _physics_process(delta: float) -> void:
 			r.jump()
 		if spin or spin_taps[i] > 0:
 			r.start_spin(1.0 if r.steer >= 0.0 else -1.0)
+		if (horn and not horn_held[i]) or horn_taps[i] > 0:
+			r.honk()
+		horn_taps[i] = 0
+		horn_held[i] = horn
 		jump_taps[i] = 0
 		spin_taps[i] = 0
 		jump_held[i] = jump
@@ -402,7 +421,7 @@ func _physics_process(delta: float) -> void:
 				else:
 					s.material_override = star_faded
 	if Game.dev_gas:
-		dev_air = maxf(dev_air, racers[0].y - track.h(racers[0].d))
+		dev_air = maxf(dev_air, racers[0].y - track.h(racers[0].d, racers[0].off))
 	if Game.dev_gas and Engine.get_physics_frames() % 300 == 0:
 		var r := racers[0]
 		print("check3d: d=%.0f/%.0f off=%.1f y=%.1f speed=%.1f stars=%d/%d t=%.1f" % [r.d, track.finish_d, r.off, r.y, r.speed, r.stars, star_nodes.size(), time])
@@ -426,6 +445,8 @@ func _input(event: InputEvent) -> void:
 					jump_taps[i] += 1
 				elif event.position.distance_to(spot(i, "spin")) < 62.0:
 					spin_taps[i] += 1
+				elif event.position.distance_to(spot(i, "horn")) < 56.0:
+					horn_taps[i] += 1
 		else:
 			touches.erase(event.index)
 	elif event is InputEventScreenDrag:
