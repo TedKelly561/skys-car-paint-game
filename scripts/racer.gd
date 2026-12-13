@@ -31,6 +31,7 @@ var stars := 0
 var finished := false
 var turbo := 0.0  # seconds of speed-strip boost left
 var honk_t := 0.0
+var skid_t := 0.0
 var last_ang := 0.0  # the slope the car drove along on the last frame
 var engine: AudioStreamPlayer
 
@@ -241,6 +242,8 @@ func _physics_process(delta: float) -> void:
 			else:
 				grounded = true
 				righting = false
+				if air_time > 0.3:
+					Sfx.play("thump")
 				last_ang = slope
 				rotation = slope
 				speed = vel.dot(Vector2.from_angle(slope))
@@ -252,8 +255,13 @@ func _physics_process(delta: float) -> void:
 	var puff := 1.0 + 0.16 * sin(honk_t / 0.35 * PI)
 	visual.scale = Vector2(CAR_SCALE * puff, CAR_SCALE * puff)
 	# engine hum: higher when faster, louder on the gas, quiet when the race is over
-	engine.pitch_scale = clampf(0.7 + absf(speed) / 620.0, 0.7, 2.6)
-	var loud := -40.0 if finished else (-15.0 if gas else -21.0)
+	engine.pitch_scale = clampf(0.6 + absf(speed) / 560.0, 0.6, 2.6) * (1.0 if grounded else 1.15)
+	var loud := -40.0 if finished else (-8.0 if gas else -15.0)
+	# tyres squeal when braking hard
+	skid_t = maxf(0.0, skid_t - delta)
+	if grounded and brake and speed > 260.0 and skid_t <= 0.0:
+		skid_t = 0.36
+		Sfx.play("skid")
 	engine.volume_db = lerpf(engine.volume_db, loud, 1.0 - exp(-6.0 * delta))
 
 	# mud and car wash

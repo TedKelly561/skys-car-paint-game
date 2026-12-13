@@ -46,6 +46,18 @@ var rainbow_button: IconButton
 var glitter_button: IconButton
 var glow_button: IconButton
 var shift_button: IconButton
+var move_button: IconButton
+var turn_button: IconButton
+var grabbed := -1  # the add-on being moved
+var grab_offset := Vector2.ZERO
+var ring: Ring
+
+
+## A yellow ring around the add-on she is moving.
+class Ring extends Node2D:
+	func _draw() -> void:
+		draw_arc(Vector2.ZERO, 46.0, 0.0, TAU, 32, Color("ffe14a"), 5.0)
+		draw_arc(Vector2.ZERO, 52.0, 0.0, TAU, 32, Color(0.15, 0.15, 0.2, 0.6), 3.0)
 
 
 func _ready() -> void:
@@ -76,7 +88,7 @@ func _ready() -> void:
 			color = c
 			base_color = c
 			rainbow = false
-			if tool == "eraser":
+			if tool in ["eraser", "move"]:
 				tool = "brush"
 			_refresh())
 		color_buttons.append(b)
@@ -87,7 +99,7 @@ func _ready() -> void:
 		b.pressed.connect(func() -> void:
 			color = _shade(i)
 			rainbow = false
-			if tool == "eraser":
+			if tool in ["eraser", "move"]:
 				tool = "brush"
 			_refresh())
 		shade_buttons.append(b)
@@ -101,7 +113,7 @@ func _ready() -> void:
 		var sz: int = BRUSH_SIZES[i]
 		b.pressed.connect(func() -> void:
 			brush_size = sz
-			if tool in ["stamp", "sticker"]:
+			if tool in ["stamp", "sticker", "move"]:
 				tool = "brush"
 			_refresh())
 		size_buttons.append(b)
@@ -114,19 +126,31 @@ func _ready() -> void:
 	rainbow_button = _button(Vector2(rx[1], 286), Vector2(70, 70), Color("3a3a5a"), "rainbow")
 	rainbow_button.pressed.connect(func() -> void:
 		rainbow = not rainbow
-		if tool == "eraser":
+		if tool in ["eraser", "move"]:
 			tool = "brush"
 		_refresh())
 	glitter_button = _button(Vector2(rx[0], 364), Vector2(70, 70), Color("3a3a5a"), "glitter")
 	glitter_button.pressed.connect(func() -> void:
 		glitter = not glitter
-		if tool == "eraser":
+		if tool in ["eraser", "move"]:
 			tool = "brush"
 		_refresh())
 	glow_button = _button(Vector2(rx[1], 364), Vector2(70, 70), Color("3a3a5a"), "glow")
 	glow_button.pressed.connect(func() -> void: _set_magic("glow"))
 	shift_button = _button(Vector2(rx[0], 442), Vector2(70, 70), Color("3a3a5a"), "shift")
 	shift_button.pressed.connect(func() -> void: _set_magic("shift"))
+	# the hand moves add-ons around the car; the arrow turns the picked add-on a quarter turn
+	move_button = _button(Vector2(rx[1], 442), Vector2(70, 70), Color("2f8a6a"), "move")
+	move_button.pressed.connect(func() -> void:
+		tool = "brush" if tool == "move" else "move"
+		if tool == "move" and (grabbed < 0 or not design.extras.has(grabbed)):
+			grabbed = design.extras.back() if not design.extras.is_empty() else -1
+		_refresh())
+	turn_button = _button(Vector2(rx[1], 520), Vector2(70, 70), Color("2f8a6a"), "flipf")
+	turn_button.pressed.connect(_turn_grabbed)
+	ring = Ring.new()
+	ring.visible = false
+	car.box.add_child(ring)
 
 	# bottom row: six tabs (bodies, wheels, drivers, add-ons, stamps, her own stickers) and the things in the open tab
 	var kinds := ["body", "wheel", "driver", "extra", "stamp", "sticker"]
@@ -194,6 +218,12 @@ func _dev_demo() -> void:
 				design.wheel = e - 100
 			else:
 				design.extras.append(e)
+		if Game.dev_tab == "move":
+			for e: int in design.extras:
+				design.extra_pos[str(e)] = [70.0, 90.0, 1]
+			tool = "move"
+			grabbed = design.extras.back() if not design.extras.is_empty() else -1
+			tab = "extra"
 		car.rebuild()
 		_build_parts()
 	_refresh()
@@ -319,6 +349,9 @@ func _refresh() -> void:
 	eraser_button.selected = tool == "eraser"
 	rainbow_button.selected = rainbow
 	glitter_button.selected = glitter
+	move_button.selected = tool == "move"
+	turn_button.visible = tool == "move"
+	_place_ring()
 	glow_button.selected = magic == "glow"
 	shift_button.selected = magic == "shift"
 	for k in tab_buttons:
@@ -338,9 +371,83 @@ func _refresh() -> void:
 		b.cost = 0 if Game.is_unlocked(tab, idx) else Game.cost_of(tab, idx)
 
 
+func _place_ring() -> void:
+	ring.visible = tool == "move" and car.extra_nodes.has(grabbed)
+	if ring.visible:
+		ring.position = car.extra_nodes[grabbed].position
+
+
+## Where add-on `e` sits, as [dx, dy, quarter turns] from its usual spot.
+func _extra_at(e: int) -> Array:
+	return design.extra_pos.get(str(e), [0.0, 0.0, 0])
+
+
+func _turn_grabbed() -> void:
+	if not design.extras.has(grabbed):
+		return
+	var at := _extra_at(grabbed)
+	design.extra_pos[str(grabbed)] = [at[0], at[1], (int(at[2]) + 1) % 4]
+	car.rebuild()
+	_place_ring()
+	_autosave()
+
+
+## Hand tool: pick up the add-on nearest the finger and drag it. `q` is in car units.
+func _grab(q: Vector2) -> void:
+	var best := -1
+	var best_d := 150.0
+	for e: int in car.extra_nodes:
+		var d: float = car.extra_nodes[e].position.distance_to(q)
+		if d < best_d:
+			best_d = d
+			best = e
+	if best < 0:
+		return
+	grabbed = best
+	grab_offset = car.extra_nodes[best].position - q
+	painting = true
+	_place_ring()
+
+
+func _drag(q: Vector2) -> void:
+	if not car.extra_nodes.has(grabbed):
+		return
+	var b: Dictionary = Game.bodies[design.body]
+	var anchor: Vector2 = b[Draw.EXTRA_ANCHOR[grabbed]]
+	var target := (q + grab_offset).clamp(Vector2(-40, -90), Vector2(440, 200))
+	var at := _extra_at(grabbed)
+	design.extra_pos[str(grabbed)] = [target.x - anchor.x, target.y - anchor.y, at[2]]
+	var node: Node2D = car.extra_nodes[grabbed]
+	if node.get_parent() != car.moved_holder:
+		car.rebuild()
+	else:
+		node.position = target
+	_place_ring()
+
+
+## Tapping a passenger in the window swaps it for the next animal she owns.
+func _tap_passenger(q: Vector2) -> bool:
+	var spots := car.seat_spots()
+	for i in spots.size():
+		if spots[i].distance_to(q) < 26.0:
+			while design.passengers.size() < spots.size():
+				design.passengers.append(design.passenger(design.passengers.size()))
+			var pos: int = Game.driver_order.find(design.passengers[i])
+			for step in Game.driver_order.size():
+				pos = (pos + 1) % Game.driver_order.size()
+				if Game.is_unlocked("driver", Game.driver_order[pos]):
+					break
+			design.passengers[i] = Game.driver_order[pos]
+			car.rebuild()
+			Sfx.play("tap")
+			_autosave()
+			return true
+	return false
+
+
 func _set_magic(kind: String) -> void:
 	magic = "" if magic == kind else kind
-	if tool == "eraser":
+	if tool in ["eraser", "move"]:
 		tool = "brush"
 	_refresh()
 
@@ -357,7 +464,7 @@ func _open_pad(slot: int) -> void:
 	pad = StickerPad.new(self, slot)
 	add_child(pad)
 	car.visible = false
-	if tool in ["sticker", "eraser"]:
+	if tool in ["sticker", "eraser", "move"]:
 		tool = "brush"
 	_refresh()
 
@@ -402,10 +509,12 @@ func _pick_part(kind: String, idx: int) -> void:
 		# add-ons switch on and off, so a car can wear several; the first button takes them all off
 		if idx == 0:
 			design.extras.clear()
+			design.extra_pos.clear()
 		elif design.extras.has(idx):
 			design.extras.erase(idx)
 		else:
 			design.extras.append(idx)
+			grabbed = idx
 	else:
 		design.set(kind, idx)
 	car.rebuild()
@@ -448,7 +557,12 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _begin(p: Vector2) -> void:
-	if not Rect2(-100, -100, CarDesign.PAINT_W + 200, CarDesign.PAINT_H + 200).has_point(p):
+	if not Rect2(-100, -200, CarDesign.PAINT_W + 200, CarDesign.PAINT_H + 300).has_point(p):
+		return
+	if tool == "move":
+		_grab(p * 0.5)
+		return
+	if _tap_passenger(p * 0.5):
 		return
 	_push_undo()
 	if tool == "stamp":
@@ -469,6 +583,9 @@ func _begin(p: Vector2) -> void:
 
 
 func _stroke_to(p: Vector2) -> void:
+	if tool == "move":
+		_drag(p * 0.5)
+		return
 	var dist := last.distance_to(p)
 	var step := maxf(4.0, brush_size * 0.25)
 	if dist < step:

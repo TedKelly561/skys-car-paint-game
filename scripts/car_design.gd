@@ -10,6 +10,8 @@ var body := 0
 var wheel := 0
 var driver := 0
 var extras: Array = []  # attachment numbers; a car can wear several
+var extra_pos := {}  # add-ons she has moved: "number" -> [dx, dy, quarter turns]
+var passengers: Array = []  # animals in the extra seats of the bus and the long car
 var rainbow := false
 var glitter := false
 var magic := false  # true once glow or color-changing paint has been used
@@ -36,7 +38,7 @@ static func make_default(col: Color, body_index: int) -> CarDesign:
 
 
 func to_dict() -> Dictionary:
-	return {"id": id, "body": body, "wheel": wheel, "driver": driver, "extras": extras, "rainbow": rainbow, "glitter": glitter, "magic": magic}
+	return {"id": id, "body": body, "wheel": wheel, "driver": driver, "extras": extras, "rainbow": rainbow, "glitter": glitter, "magic": magic, "extra_pos": extra_pos, "passengers": passengers}
 
 
 static func from_dict(d: Dictionary) -> CarDesign:
@@ -56,6 +58,14 @@ static func from_dict(d: Dictionary) -> CarDesign:
 		if img and img.get_width() == PAINT_W and img.get_height() == PAINT_H:
 			img.convert(Image.FORMAT_RGBA8)
 			c.paint = img
+	var moved: Variant = d.get("extra_pos", {})
+	if moved is Dictionary:
+		for k in moved:
+			var v: Variant = moved[k]
+			if v is Array and v.size() == 3:
+				c.extra_pos[str(k)] = [float(v[0]), float(v[1]), int(v[2])]
+	for a in d.get("passengers", []):
+		c.passengers.append(clampi(int(a), 0, Game.drivers.size() - 1))
 	c.magic = bool(d.get("magic", false))
 	if c.magic and FileAccess.file_exists(c.fx_path()):
 		var fimg := Image.load_from_file(c.fx_path())
@@ -63,6 +73,17 @@ static func from_dict(d: Dictionary) -> CarDesign:
 			fimg.convert(Image.FORMAT_RGBA8)
 			c.fx = fimg
 	return c
+
+
+## Who sits in extra seat `i`: her pick, or else the next animal that is not driving.
+func passenger(i: int) -> int:
+	if i < passengers.size():
+		return passengers[i]
+	var others: Array = []
+	for a: int in Game.driver_order:
+		if a != driver:
+			others.append(a)
+	return others[i % others.size()]
 
 
 func paint_path() -> String:

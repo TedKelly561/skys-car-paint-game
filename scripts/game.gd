@@ -204,6 +204,7 @@ func _build_bodies() -> void:
 			"cost": 10,
 			"poly": PackedVector2Array([Vector2(14, 160), Vector2(14, 24), Vector2(330, 24), Vector2(380, 70), Vector2(388, 160)]),
 			"window": PackedVector2Array([Vector2(150, 96), Vector2(150, 42), Vector2(318, 42), Vector2(356, 96)]),
+			"seats": [Vector2(236, 70), Vector2(176, 70)],
 			"face": Vector2(296, 70), "roof": Vector2(180, 24), "rear": Vector2(34, 24), "front": Vector2(388, 140), "tail": Vector2(14, 148),
 		},
 		{
@@ -222,6 +223,7 @@ func _build_bodies() -> void:
 			"cost": 15,
 			"poly": PackedVector2Array([Vector2(6, 160), Vector2(6, 104), Vector2(60, 92), Vector2(110, 50), Vector2(300, 50), Vector2(340, 96), Vector2(394, 106), Vector2(394, 160)]),
 			"window": PackedVector2Array([Vector2(124, 92), Vector2(144, 60), Vector2(292, 60), Vector2(320, 92)]),
+			"seats": [Vector2(214, 76), Vector2(162, 76)],
 			"face": Vector2(268, 76), "roof": Vector2(205, 50), "rear": Vector2(30, 98), "front": Vector2(394, 140), "tail": Vector2(6, 148),
 		},
 	]
