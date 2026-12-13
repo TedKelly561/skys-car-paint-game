@@ -73,7 +73,7 @@ func _ready() -> void:
 			return
 		Game.save_game()
 		Game.track_index = 100 + Game.custom_slot
-		Game.goto("race"))
+		Game.goto("race3d" if Game.mode3d else "race"))
 	add_child(go)
 
 	# the pieces she can add
