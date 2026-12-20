@@ -60,7 +60,7 @@ const EXTRA := [
 ## Worlds with picture textures on the ground and road: [picture, meters wide, strength].
 ## The pictures are in res://textures. Worlds not listed keep their plain colors.
 const SURFACES := {
-	"Sunny Hills": {"ground": ["grass", 5.0, 0.9], "road": ["road", 4.0, 0.8]},
+	"Sunny Hills": {"ground": ["grass", 8.0, 2.6], "road": ["road", 6.0, 2.2]},
 }
 
 var recipe: Dictionary
