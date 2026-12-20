@@ -50,6 +50,10 @@ var extras := [{"cost": 0}, {"cost": 0}, {"cost": 5}, {"cost": 5}, {"cost": 10},
 	{"cost": 5}, {"cost": 10}, {"cost": 10}, {"cost": 5}, {"cost": 15}, {"cost": 15}, {"cost": 10}, {"cost": 5}, {"cost": 10}, {"cost": 5}, {"cost": 10}, {"cost": 20}]
 var stamps := ["star", "heart", "flower", "bolt", "moon", "dot", "diamond", "paw", "cloud", "crown", "butterfly", "sun"]
 const STICKER_SLOTS := 8
+# pattern paints: pictures in res://patterns that the brush, stamps and bucket can paint with
+const PATTERNS := ["scales", "swamp", "galaxy", "polka", "lava", "zebra", "leopard", "flames", "rainbow", "checker", "hearts", "camo"]
+const PATTERN_COSTS := [0, 0, 0, 0, 10, 10, 10, 10, 10, 10, 10, 10]
+var pattern_images := {}
 const STICKER_SIZE := 160
 var stickers: Array = []  # her own drawn stickers: an Image, or null for an empty slot
 
@@ -274,7 +278,21 @@ func cost_of(kind: String, index: int) -> int:
 			return drivers[index].cost
 		"extra":
 			return extras[index].cost
+		"pattern":
+			return PATTERN_COSTS[index]
 	return 0
+
+
+## One tile of pattern paint `index` (it repeats without seams).
+func pattern_image(index: int) -> Image:
+	if not pattern_images.has(index):
+		var tex: Texture2D = load("res://patterns/%s.png" % PATTERNS[index])
+		var img := tex.get_image()
+		if img.is_compressed():
+			img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+		pattern_images[index] = img
+	return pattern_images[index]
 
 
 func try_buy(kind: String, index: int) -> bool:
