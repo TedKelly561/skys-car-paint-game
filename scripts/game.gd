@@ -314,7 +314,7 @@ func p2_car() -> CarDesign:
 
 func delete_car(index: int) -> void:
 	var c := cars[index]
-	for path in [c.paint_path(), c.fx_path()]:
+	for path in [c.paint_path(), c.fx_path(), c.side_path("left"), c.side_path("top"), c.side_path("left_fx"), c.side_path("top_fx")]:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(path)
 	cars.remove_at(index)
