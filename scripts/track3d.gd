@@ -58,12 +58,15 @@ const EXTRA := [
 ]
 
 ## Worlds with picture textures on the ground and road: [picture, meters wide, strength].
+## A fourth number (0 to 1) shows that much of the picture's own colors instead of the world's.
 ## The pictures are in res://textures. Worlds not listed keep their plain colors.
 const SURFACES := {
 	"Sunny Hills": {"ground": ["grass", 8.0, 2.6], "road": ["road", 6.0, 2.2]},
 	"Beach Blast": {"ground": ["sand", 8.0, 2.0], "road": ["road", 6.0, 2.2]},
 	"Frosty Peaks": {"ground": ["snow", 8.0, 2.0], "road": ["road", 6.0, 2.2]},
 	"Ice Slide": {"ground": ["snow", 8.0, 2.0], "road": ["road", 6.0, 2.2]},
+	"Lava Land": {"ground": ["lava", 12.0, 1.8, 0.9], "road": ["road", 6.0, 2.2]},
+	"Volcano Run": {"ground": ["lava", 12.0, 1.8, 0.9], "road": ["road", 6.0, 2.2]},
 }
 
 var recipe: Dictionary
@@ -468,6 +471,8 @@ func _surface_material(part: String) -> ShaderMaterial:
 	m.set_shader_parameter("tex", load(path))
 	m.set_shader_parameter("meters", look[1])
 	m.set_shader_parameter("strength", look[2])
+	if look.size() > 3:
+		m.set_shader_parameter("own_color", look[3])
 	return m
 
 
