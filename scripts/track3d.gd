@@ -61,6 +61,9 @@ const EXTRA := [
 ## The pictures are in res://textures. Worlds not listed keep their plain colors.
 const SURFACES := {
 	"Sunny Hills": {"ground": ["grass", 8.0, 2.6], "road": ["road", 6.0, 2.2]},
+	"Beach Blast": {"ground": ["sand", 8.0, 2.0], "road": ["road", 6.0, 2.2]},
+	"Frosty Peaks": {"ground": ["snow", 8.0, 2.0], "road": ["road", 6.0, 2.2]},
+	"Ice Slide": {"ground": ["snow", 8.0, 2.0], "road": ["road", 6.0, 2.2]},
 }
 
 var recipe: Dictionary
