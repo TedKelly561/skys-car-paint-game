@@ -57,6 +57,18 @@ const EXTRA := [
 	},
 ]
 
+## Worlds with picture textures on the ground and road: [picture, meters wide, strength].
+## A fourth number (0 to 1) shows that much of the picture's own colors instead of the world's.
+## The pictures are in res://textures. Worlds not listed keep their plain colors.
+const SURFACES := {
+	"Sunny Hills": {"ground": ["grass", 8.0, 2.6], "road": ["road", 6.0, 2.2]},
+	"Beach Blast": {"ground": ["sand", 8.0, 2.0], "road": ["road", 6.0, 2.2]},
+	"Frosty Peaks": {"ground": ["snow", 8.0, 2.0], "road": ["road", 6.0, 2.2]},
+	"Ice Slide": {"ground": ["snow", 8.0, 2.0], "road": ["road", 6.0, 2.2]},
+	"Lava Land": {"ground": ["lava", 12.0, 1.8, 0.9], "road": ["road", 6.0, 2.2]},
+	"Volcano Run": {"ground": ["lava", 12.0, 1.8, 0.9], "road": ["road", 6.0, 2.2]},
+}
+
 var recipe: Dictionary
 var kind := "day"
 var far := "hills"  # what lies beside the road: hills, water, lava, cloud or void
@@ -446,8 +458,28 @@ func _road_colors() -> Array:
 	return [road, road.lightened(0.5)]
 
 
+## The textured material for "ground" or "road", or null when this world has none.
+func _surface_material(part: String) -> ShaderMaterial:
+	var look: Array = SURFACES.get(recipe.get("name", ""), {}).get(part, [])
+	if look.is_empty():
+		return null
+	var path := "res://textures/%s.png" % look[0]
+	if not ResourceLoader.exists(path):
+		return null
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://textures/surface3d.gdshader")
+	m.set_shader_parameter("tex", load(path))
+	m.set_shader_parameter("meters", look[1])
+	m.set_shader_parameter("strength", look[2])
+	if look.size() > 3:
+		m.set_shader_parameter("own_color", look[3])
+	return m
+
+
 func _build_road() -> void:
 	var mb := MB3D.new()
+	var road_mat := _surface_material("road")
+	var top := MB3D.new() if road_mat else mb  # the driving surface, apart from lines and kerbs
 	var cols := _road_colors()
 	var road: Color = cols[0]
 	var line: Color = cols[1]
@@ -473,7 +505,7 @@ func _build_road() -> void:
 			var sc := shade
 			if curled and sg % 2 == 0:
 				sc = shade.lightened(0.08)
-			mb.quad(a + Vector3(x0, side_h(d, x0), 0), a + Vector3(x1, side_h(d, x1), 0), b + Vector3(x1, side_h(d2, x1), 0), b + Vector3(x0, side_h(d2, x0), 0), sc)
+			top.quad(a + Vector3(x0, side_h(d, x0), 0), a + Vector3(x1, side_h(d, x1), 0), b + Vector3(x1, side_h(d2, x1), 0), b + Vector3(x0, side_h(d2, x0), 0), sc)
 		var lift_a := Vector3(0, side_h(d, HALF_W), 0)
 		var lift_b := Vector3(0, side_h(d2, HALF_W), 0)
 		# dashed lines between the three lanes
@@ -495,6 +527,10 @@ func _build_road() -> void:
 		d = d2
 		i += 1
 	add_child(mb.instance())
+	if road_mat:
+		var surface := top.instance()
+		surface.material_override = road_mat
+		add_child(surface)
 
 
 func _build_ground() -> void:
@@ -534,7 +570,8 @@ func _build_ground() -> void:
 	st.generate_normals()
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
-	mi.material_override = MB3D.material()
+	var ground_mat := _surface_material("ground")
+	mi.material_override = ground_mat if ground_mat else MB3D.material()
 	add_child(mi)
 
 	if far in ["water", "lava", "cloud"] and kind != "sea":
