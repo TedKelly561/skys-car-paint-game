@@ -4,6 +4,7 @@ extends Control
 ## star counts, and the race ends when everyone has crossed the line.
 
 const STAR_REACH := 2.6
+const FRIENDS_GO_TIME := 3.6  # seconds after the race loads; the intro camera swing ends at 2.6
 
 var track: Track3D
 var world: Node3D
@@ -74,7 +75,7 @@ class Hud extends Control:
 			Draw.thumbstick(self, race.spot(i, "stick"), race.stick_view[i], race.stick_held[i])
 			var gp: Vector2 = race.spot(i, "gas")
 			draw_circle(gp, 66, Color(0.25, 0.8, 0.35, 0.8 if me.gas else 0.42))
-			Draw.icon(self, "up", Rect2(gp - Vector2(40, 40), Vector2(80, 80)), Color.WHITE)
+			Draw.icon(self, "play", Rect2(gp - Vector2(40, 40), Vector2(80, 80)), Color.WHITE)
 			var jp: Vector2 = race.spot(i, "jump")
 			draw_circle(jp, 54, Color(1.0, 0.8, 0.2, 0.8 if race.jump_held[i] else 0.45))
 			draw_colored_polygon(PackedVector2Array([jp + Vector2(-30, 22), jp + Vector2(-14, -8), jp + Vector2(0, -24), jp + Vector2(14, -8), jp + Vector2(30, 22), jp + Vector2(18, 22), jp + Vector2(0, -6), jp + Vector2(-18, 22)]), Color.WHITE)
@@ -362,7 +363,7 @@ func _physics_process(delta: float) -> void:
 				stick_held[i] = true
 				steer += lean.x
 				if lean.y < -0.4:
-					gas = true  # push the stick up to go
+					jump = true  # push the stick up to jump; down does nothing
 			elif p.distance_to(spot(i, "jump")) < 70.0:
 				jump = true
 			elif p.distance_to(spot(i, "spin")) < 62.0:
@@ -397,7 +398,9 @@ func _physics_process(delta: float) -> void:
 		spin_held[i] = spin
 		r.step(delta)
 	for f in friends:
-		f.drive_self(delta, racers[0])
+		# the computer cars wait at the line until the camera has finished swinging round
+		if time >= FRIENDS_GO_TIME:
+			f.drive_self(delta, racers[0])
 		f.step(delta)
 	# cars gently push each other apart instead of crashing
 	var all: Array[Racer3D] = racers + friends
