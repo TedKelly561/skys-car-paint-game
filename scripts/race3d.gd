@@ -316,6 +316,12 @@ func _process(delta: float) -> void:
 			star_nodes[i].rotation.y += delta * 2.5
 
 
+## Makes the thumbstick gentle: a small dead zone in the middle, then a curve so small pushes turn a little.
+func _soft_steer(x: float) -> float:
+	var a := maxf(absf(x) - 0.2, 0.0) / 0.8
+	return signf(x) * a * a * 0.85
+
+
 func _physics_process(delta: float) -> void:
 	var pads := Input.get_connected_joypads()
 	var solo := racers.size() == 1
@@ -361,7 +367,7 @@ func _physics_process(delta: float) -> void:
 			if sl != null and p.distance_to(spot(i, "horn")) >= 56.0:
 				lean = sl
 				stick_held[i] = true
-				steer += lean.x
+				steer += _soft_steer(lean.x)
 				if lean.y < -0.4:
 					jump = true  # push the stick up to jump; down does nothing
 			elif p.distance_to(spot(i, "jump")) < 70.0:
@@ -381,7 +387,8 @@ func _physics_process(delta: float) -> void:
 			jump = fmod(time, 3.0) < 0.1
 			spin = true
 		stick_view[i] = lean
-		r.steer = clampf(steer, -1.0, 1.0)
+		# ease toward the wanted steering so a quick flick of the thumb can't whip the car round
+		r.steer = move_toward(r.steer, clampf(steer, -1.0, 1.0), 4.5 * delta)
 		r.gas = gas and not brake
 		r.brake = brake
 		if (jump and not jump_held[i]) or jump_taps[i] > 0:
