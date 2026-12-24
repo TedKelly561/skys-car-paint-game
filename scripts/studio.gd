@@ -40,7 +40,11 @@ var part_buttons := {}  # part number -> button, for the open tab
 var tab := "body"
 var tab_buttons := {}
 var part_holder: Control
-const TAB_ICON := {"body": 0, "wheel": 0, "driver": 0, "extra": 1, "stamp": 0, "sticker": PEN_SLOT}
+const TAB_ICON := {"body": 0, "wheel": 0, "driver": 0, "extra": 1, "stamp": 0, "sticker": PEN_SLOT, "pattern": 2}
+var pattern := -1  # the pattern paint she picked, or -1 for plain color
+var pattern_canvas := {}  # "pattern:picture" -> the pattern tiled over a whole paint picture
+var pattern_tex := {}
+const PAD := 200  # extra pattern round each paint picture, so blobs at the edges still find pattern
 var eraser_button: IconButton
 var rainbow_button: IconButton
 var glitter_button: IconButton
@@ -51,6 +55,10 @@ var turn_button: IconButton
 var grabbed := -1  # the add-on being moved
 var grab_offset := Vector2.ZERO
 var ring: Ring
+var view3d: Paint3D  # the 3D painting view, made the first time she taps "3D"
+var in3d := false
+var three_button: IconButton
+var dirty := 0  # paint pictures changed since the car was last redrawn: 1 right, 2 left, 4 band
 
 
 ## A yellow ring around the add-on she is moving.
@@ -79,6 +87,11 @@ func _ready() -> void:
 	undo_b.pressed.connect(_undo)
 	var go := _button(Vector2(1150, 20), Vector2(110, 90), Color("3fbf5a"), "flag")
 	go.pressed.connect(func() -> void: _leave("tracks"))
+	# 3D: paint the whole car, spinning it round to reach every side
+	three_button = _button(Vector2(915, 20), Vector2(110, 90), Color("7a5af0"))
+	three_button.label = "3D"
+	three_button.label_size = 40
+	three_button.pressed.connect(func() -> void: _set_3d(not in3d))
 
 	# colors, left side
 	for i in Game.colors.size():
@@ -88,6 +101,7 @@ func _ready() -> void:
 			color = c
 			base_color = c
 			rainbow = false
+			pattern = -1
 			if tool in ["eraser", "move"]:
 				tool = "brush"
 			_refresh())
@@ -99,6 +113,7 @@ func _ready() -> void:
 		b.pressed.connect(func() -> void:
 			color = _shade(i)
 			rainbow = false
+			pattern = -1
 			if tool in ["eraser", "move"]:
 				tool = "brush"
 			_refresh())
@@ -126,6 +141,7 @@ func _ready() -> void:
 	rainbow_button = _button(Vector2(rx[1], 286), Vector2(70, 70), Color("3a3a5a"), "rainbow")
 	rainbow_button.pressed.connect(func() -> void:
 		rainbow = not rainbow
+		pattern = -1
 		if tool in ["eraser", "move"]:
 			tool = "brush"
 		_refresh())
@@ -142,6 +158,8 @@ func _ready() -> void:
 	# the hand moves add-ons around the car; the arrow turns the picked add-on a quarter turn
 	move_button = _button(Vector2(rx[1], 442), Vector2(70, 70), Color("2f8a6a"), "move")
 	move_button.pressed.connect(func() -> void:
+		if in3d:
+			_set_3d(false)
 		tool = "brush" if tool == "move" else "move"
 		if tool == "move" and (grabbed < 0 or not design.extras.has(grabbed)):
 			grabbed = design.extras.back() if not design.extras.is_empty() else -1
@@ -153,9 +171,9 @@ func _ready() -> void:
 	car.box.add_child(ring)
 
 	# bottom row: six tabs (bodies, wheels, drivers, add-ons, stamps, her own stickers) and the things in the open tab
-	var kinds := ["body", "wheel", "driver", "extra", "stamp", "sticker"]
+	var kinds := ["body", "wheel", "driver", "extra", "stamp", "sticker", "pattern"]
 	for i in kinds.size():
-		var b := _button(Vector2(8 + (i % 3) * 62, 692 + (i / 3) * 54), Vector2(58, 50), Color("5a6a9a"))
+		var b := _button(Vector2(8 + (i % 4) * 48, 692 + (i / 4) * 54), Vector2(44, 50), Color("5a6a9a"))
 		var k: String = kinds[i]
 		b.draw_fn = func(ci: CanvasItem, r: Rect2) -> void: _draw_part(ci, r.grow(-4), k, TAB_ICON[k], true)
 		b.pressed.connect(func() -> void:
@@ -165,10 +183,14 @@ func _ready() -> void:
 		tab_buttons[k] = b
 	if Game.dev_tab != "":
 		tab = "sticker" if Game.dev_tab == "pad" else Game.dev_tab
+	if Game.dev_tab.begins_with("3d"):
+		tab = "stamp"
 	_build_parts()
 	_refresh()
 	if Game.dev_gas:
 		_dev_demo()
+	if Game.dev_tab.begins_with("3d"):
+		_dev_3d()
 
 
 ## Developer check: paints a sample design so screenshots can be verified.
@@ -211,7 +233,7 @@ func _dev_demo() -> void:
 	if Game.dev_tab != "pad":
 		pad.finish()
 		_begin(Vector2(700, 250))
-		tab = Game.dev_tab if Game.dev_tab != "" else "body"
+		tab = Game.dev_tab if Game.dev_tab != "" and not Game.dev_tab.begins_with("3d") else "body"
 		page = Game.dev_page
 		for e: int in Game.dev_wear:
 			if e >= 100:
@@ -226,6 +248,71 @@ func _dev_demo() -> void:
 			tab = "extra"
 		car.rebuild()
 		_build_parts()
+	_refresh()
+
+
+## Developer check of 3D painting (--tab=3d): paints strokes, stamps and a
+## sticker on both sides and the roof by "touching" the 3D car on screen.
+func _dev_3d() -> void:
+	_set_3d(true)
+	for i in 3:
+		await get_tree().process_frame
+	var v := view3d
+	var strokes := [
+		[0.75, 0.32, Color("ffe14a"), [Vector2(200, 340), Vector2(640, 300)]],
+		[0.75, 0.32, Color("26c281"), [Vector2(300, 250), Vector2(560, 250)]],
+		[0.75 + PI, 0.32, Color("ff4d4d"), [Vector2(200, 340), Vector2(640, 300)]],
+		[1.57, 1.25, Color("4a7dff"), [Vector2(425, 150), Vector2(425, 480)]],
+		[1.57, 1.25, Color("ff7ab8"), [Vector2(250, 300), Vector2(600, 300)]],
+	]
+	var pats := [2, 5, 7, 8, 10]  # with --tab=3dp the strokes use pattern paints
+	var with_pats: bool = Game.dev_tab == "3dp"
+	if with_pats:
+		pattern = 0
+		_fill()
+	var n_stroke := 0
+	for st: Array in strokes:
+		if with_pats:
+			pattern = pats[n_stroke]
+		n_stroke += 1
+		v.yaw = st[0]
+		v.pitch = st[1]
+		v.turn(Vector2.ZERO)
+		color = st[2]
+		tool = "brush"
+		var pts: Array = st[3]
+		# start in the middle of the stroke (on the car), then sweep to each end
+		var mid: Vector2 = (pts[0] as Vector2).lerp(pts[1], 0.5)
+		v.press(mid)
+		for k in 12:
+			v.move(mid.lerp(pts[0], (k + 1) / 12.0))
+		for k in 24:
+			v.move((pts[0] as Vector2).lerp(pts[1], (k + 1) / 24.0))
+		v.release()
+	# stamps on the roof and on the left side
+	tool = "stamp"
+	stamp_shape = "star"
+	color = Color("ffe14a")
+	v.press(Vector2(425, 330))
+	v.release()
+	v.yaw = 0.75 + PI
+	v.pitch = 0.32
+	v.turn(Vector2.ZERO)
+	stamp_shape = "heart"
+	color = Color("b04aff")
+	v.press(Vector2(420, 330))
+	v.release()
+	tool = "brush"
+	var view: String = Game.dev_tab.get_slice("=", 0)
+	if with_pats:
+		pattern = 4
+		tool = "stamp"
+		v.press(Vector2(330, 300))
+		v.release()
+		tool = "brush"
+	v.yaw = {"3d": 0.75, "3dl": 0.75 + PI, "3dt": 1.2}.get(view, 0.75)
+	v.pitch = {"3dt": 0.9}.get(view, 0.32)
+	v.turn(Vector2.ZERO)
 	_refresh()
 
 
@@ -251,6 +338,8 @@ func _build_parts() -> void:
 		"sticker":
 			order = range(Game.STICKER_SLOTS)
 			order.append(PEN_SLOT)
+		"pattern":
+			order = range(Game.PATTERNS.size())
 	# more things than fit in one row: show a page at a time, with an arrow to the next page
 	var per := PER_ROW
 	var pages := 1
@@ -291,7 +380,8 @@ func _draw() -> void:
 		draw_rect(Rect2(i * 160.0, 0, 6, 590), Color("f5d9ae"))
 	draw_rect(Rect2(0, 590, 1280, 210), Color("8a8fa3"))
 	draw_rect(Rect2(0, 590, 1280, 10), Color("6a6f83"))
-	Draw.ellipse(self, CAR_POS + Vector2(0, 6), 430, 26, Color(0, 0, 0, 0.18))
+	if not in3d:
+		Draw.ellipse(self, CAR_POS + Vector2(0, 6), 430, 26, Color(0, 0, 0, 0.18))
 	draw_rect(Rect2(0, 686, 1280, 114), Color("3a3f55"))
 
 
@@ -299,6 +389,11 @@ func _draw_part(ci: CanvasItem, r: Rect2, kind: String, idx: int, on_tab := fals
 	var c := r.get_center()
 	var f := r.size.x / 82.0
 	match kind:
+		"pattern":
+			if not pattern_tex.has(idx):
+				pattern_tex[idx] = ImageTexture.create_from_image(Game.pattern_image(idx))
+			var inner := r.grow(-6 * f) if not on_tab else r.grow(-3)
+			ci.draw_texture_rect_region(pattern_tex[idx], inner, Rect2(0, 0, 128, 128))
 		"stamp":
 			for pts: PackedVector2Array in Draw.shape_parts(Game.stamps[idx]):
 				ci.draw_colored_polygon(Draw.scaled(pts, c, 27.0 * f), Color.WHITE if on_tab else Color("7a5ab8"))
@@ -341,9 +436,9 @@ func _shade(i: int) -> Color:
 func _refresh() -> void:
 	for i in shade_buttons.size():
 		shade_buttons[i].paint(_shade(i))
-		shade_buttons[i].selected = not rainbow and tool != "eraser" and _shade(i).is_equal_approx(color)
+		shade_buttons[i].selected = not rainbow and pattern < 0 and tool != "eraser" and _shade(i).is_equal_approx(color)
 	for i in color_buttons.size():
-		color_buttons[i].selected = not rainbow and tool != "eraser" and Game.colors[i] == base_color
+		color_buttons[i].selected = not rainbow and pattern < 0 and tool != "eraser" and Game.colors[i] == base_color
 	for i in size_buttons.size():
 		size_buttons[i].selected = tool not in ["stamp", "sticker"] and BRUSH_SIZES[i] == brush_size
 	eraser_button.selected = tool == "eraser"
@@ -365,10 +460,50 @@ func _refresh() -> void:
 				b.selected = tool == "stamp" and Game.stamps[idx] == stamp_shape
 			"sticker":
 				b.selected = tool == "sticker" and sticker_sel == idx
+			"pattern":
+				b.selected = pattern == idx and tool != "eraser"
 			_:
 				b.selected = design.get(tab) == idx
 		b.queue_redraw()
 		b.cost = 0 if Game.is_unlocked(tab, idx) else Game.cost_of(tab, idx)
+
+
+## Switches between the flat 2D car and the 3D car she can spin round and paint all over.
+func _set_3d(on: bool) -> void:
+	in3d = on
+	if on:
+		if view3d == null:
+			view3d = Paint3D.new()
+			add_child(view3d)
+			move_child(view3d, 0)
+			view3d.setup(self)
+		else:
+			view3d.rebuild()
+		if tool == "move":
+			tool = "brush"
+	if view3d:
+		view3d.visible = on and pad == null
+	car.visible = not on and pad == null
+	three_button.selected = on
+	queue_redraw()
+	_refresh()
+
+
+func _rebuild_cars() -> void:
+	car.rebuild()
+	if view3d and in3d:
+		view3d.rebuild()
+
+
+## Redraws the paint pictures that changed, on whichever car is showing.
+func show_paint() -> void:
+	if dirty == 0:
+		return
+	if dirty & 1:
+		car.refresh_paint()
+	if view3d and in3d:
+		view3d.refresh_paint(dirty)
+	dirty = 0
 
 
 func _place_ring() -> void:
@@ -464,6 +599,8 @@ func _open_pad(slot: int) -> void:
 	pad = StickerPad.new(self, slot)
 	add_child(pad)
 	car.visible = false
+	if view3d:
+		view3d.visible = false
 	if tool in ["sticker", "eraser", "move"]:
 		tool = "brush"
 	_refresh()
@@ -472,7 +609,9 @@ func _open_pad(slot: int) -> void:
 ## Called by the pad when she taps the check mark.
 func pad_closed(slot: int, has_drawing: bool) -> void:
 	pad = null
-	car.visible = true
+	car.visible = not in3d
+	if view3d:
+		view3d.visible = in3d
 	sticker_tex.erase(slot)
 	if has_drawing:
 		tool = "sticker"
@@ -484,6 +623,15 @@ func pad_closed(slot: int, has_drawing: bool) -> void:
 
 
 func _pick_part(kind: String, idx: int) -> void:
+	if kind == "pattern":
+		if not Game.is_unlocked(kind, idx) and not Game.try_buy(kind, idx):
+			return
+		pattern = -1 if pattern == idx and tool != "eraser" else idx
+		rainbow = false
+		if tool in ["eraser", "move", "sticker"]:
+			tool = "brush"
+		_refresh()
+		return
 	if kind == "stamp":
 		tool = "stamp"
 		stamp_shape = Game.stamps[idx]
@@ -517,7 +665,7 @@ func _pick_part(kind: String, idx: int) -> void:
 			grabbed = idx
 	else:
 		design.set(kind, idx)
-	car.rebuild()
+	_rebuild_cars()
 	_refresh()
 	_autosave()
 
@@ -543,7 +691,7 @@ func _notification(what: int) -> void:
 # ---- painting ----
 
 func _gui_input(event: InputEvent) -> void:
-	if pad:
+	if pad or in3d:
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
@@ -579,7 +727,7 @@ func _begin(p: Vector2) -> void:
 		painting = true
 		last = p
 		_dab(p, 0.0)
-	car.refresh_paint()
+	show_paint()
 
 
 func _stroke_to(p: Vector2) -> void:
@@ -594,7 +742,7 @@ func _stroke_to(p: Vector2) -> void:
 	for i in range(1, n + 1):
 		_dab(last.lerp(p, float(i) / n), dist / n)
 	last = p
-	car.refresh_paint()
+	show_paint()
 
 
 func _dab(p: Vector2, moved: float) -> void:
@@ -627,12 +775,19 @@ func _fx_color() -> Color:
 
 
 func _sparkles(p: Vector2, radius: float, count: int) -> void:
+	for t: Array in _flat_targets(p):
+		_sparkles_on(t[0], t[1], radius, count)
+
+
+func _sparkles_on(surf: int, p: Vector2, radius: float, count: int) -> void:
 	design.glitter = true
+	var img: Image = design.surfaces()[surf][0]
 	for i in count:
 		var q := p + Vector2.from_angle(randf() * TAU) * sqrt(randf()) * radius
 		var s := randi_range(3, 6)
 		var c: Color = [Color.WHITE, Color("fff4a8"), Color("ffd9ec")].pick_random()
-		design.paint.fill_rect(Rect2i(int(q.x), int(q.y), s, s), c)
+		img.fill_rect(Rect2i(int(q.x), int(q.y), s, s), c)
+	dirty |= 1 << surf
 
 
 func solid(cache: Dictionary, sz: int, col: Color) -> Image:
@@ -643,29 +798,145 @@ func solid(cache: Dictionary, sz: int, col: Color) -> Image:
 	return img
 
 
+## What a blob is painted with: plain color, or the piece of pattern that sits
+## under it (lined up with the whole picture, so strokes join without seams).
+func _paint_source(surf: int, dst: Vector2i, sz: int, col: Color) -> Image:
+	if pattern < 0 or tool == "eraser":
+		return solid(solids, sz, col)
+	var big := _pattern_for(surf)
+	var at := (dst + Vector2i(PAD, PAD)).clamp(Vector2i.ZERO, big.get_size() - Vector2i(sz, sz))
+	return big.get_region(Rect2i(at, Vector2i(sz, sz)))
+
+
+## The picked pattern tiled over a whole paint picture (plus a margin).
+func _pattern_for(surf: int) -> Image:
+	var key := "%d:%d" % [pattern, surf]
+	if not pattern_canvas.has(key):
+		var target: Image = design.surfaces()[surf][0] if surf < design.surfaces().size() else design.paint
+		var tile := Game.pattern_image(pattern)
+		var big := Image.create(target.get_width() + PAD * 2, target.get_height() + PAD * 2, false, Image.FORMAT_RGBA8)
+		var ts := tile.get_size()
+		for y in range(0, big.get_height(), ts.y):
+			for x in range(0, big.get_width(), ts.x):
+				big.blit_rect(tile, Rect2i(Vector2i.ZERO, ts), Vector2i(x, y))
+		pattern_canvas[key] = big
+	return pattern_canvas[key]
+
+
+## Where a stroke on the flat 2D car lands: the right side, and the left side
+## too once the car has one of its own (so both sides still match, like before).
+## Each target is [picture, pixel, mirrored].
+func _flat_targets(p: Vector2) -> Array:
+	var out: Array = [[0, p, false]]
+	if design.skin3d:
+		out.append([1, p, false])
+	return out
+
+
 func _stamp(p: Vector2, shape_name: String, sz: int, col: Color) -> void:
-	var m := mask(shape_name, sz)
+	for t: Array in _flat_targets(p):
+		_stamp_on(t[0], t[1], shape_name, sz, col, t[2])
+
+
+## Stamps a shape onto one paint picture (0 right side, 1 left side, 2 band).
+func _stamp_on(surf: int, p: Vector2, shape_name: String, sz: int, col: Color, flip := false) -> void:
+	if sz < 2:
+		return
+	var m := mask(shape_name, sz, flip)
 	var rect := Rect2i(0, 0, sz, sz)
 	var dst := Vector2i(p) - Vector2i(sz / 2, sz / 2)
-	design.paint.blend_rect_mask(solid(solids, sz, col), m, rect, dst)
+	var pair: Array = design.surfaces()[surf]
+	(pair[0] as Image).blend_rect_mask(_paint_source(surf, dst, sz, col), m, rect, dst)
 	var fx_col := _fx_color()
 	if design.magic:
-		design.fx.blend_rect_mask(solid(fx_solids, sz, fx_col), m, rect, dst)
+		design.fix_skin_fx()
+		pair = design.surfaces()[surf]
+		(pair[1] as Image).blend_rect_mask(solid(fx_solids, sz, fx_col), m, rect, dst)
+	dirty |= 1 << surf
 
 
 func _stamp_sticker(p: Vector2) -> void:
+	for t: Array in _flat_targets(p):
+		_sticker_on(t[0], t[1], t[2])
+
+
+func _sticker_on(surf: int, p: Vector2, flip := false) -> void:
 	var img: Image = Game.stickers[sticker_sel]
+	if flip:
+		var copy := Image.new()
+		copy.copy_from(img)
+		copy.flip_x()
+		img = copy
 	var n := Game.STICKER_SIZE
 	var rect := Rect2i(0, 0, n, n)
 	var dst := Vector2i(p) - Vector2i(n / 2, n / 2)
-	design.paint.blend_rect(img, rect, dst)
+	var pair: Array = design.surfaces()[surf]
+	(pair[0] as Image).blend_rect(img, rect, dst)
 	var fx_col := _fx_color()
 	if design.magic:
-		design.fx.blend_rect_mask(solid(fx_solids, n, fx_col), img, rect, dst)
+		pair = design.surfaces()[surf]
+		(pair[1] as Image).blend_rect_mask(solid(fx_solids, n, fx_col), img, rect, dst)
+	dirty |= 1 << surf
 
 
-func mask(shape_name: String, sz: int) -> Image:
+# ---- painting the 3D car ----
+
+## A finger came down on the 3D car at `at` (in the car's own space). Returns
+## true when this starts a brush stroke (stamps and stickers are one tap).
+func begin_3d(at: Vector3) -> bool:
+	if tool == "move":
+		return false
+	Car3D.ensure_skin(design)
+	_push_undo()
+	var here: Array = view3d.car.spots(at, 0.02)
+	if here.is_empty():
+		return false
+	var sp: Array = here[0]
+	if tool == "stamp":
+		_stamp_on(sp[0], sp[1], stamp_shape, STAMP_SIZE, _next_color(40.0), sp[3])
+		if glitter:
+			_sparkles_on(sp[0], sp[1], STAMP_SIZE * 0.4, 10)
+		Sfx.play("tap")
+		show_paint()
+		_autosave.call_deferred()
+		return false
+	if tool == "sticker":
+		if sticker_sel >= 0 and Game.stickers[sticker_sel] != null:
+			_sticker_on(sp[0], sp[1], sp[3])
+			Sfx.play("tap")
+			show_paint()
+			_autosave.call_deferred()
+		return false
+	dab_3d(at, 0.0)
+	show_paint()
+	return true
+
+
+## One blob of paint on the 3D car. It spreads over every picture it touches,
+## so a stroke can run from the side right over the roof without a gap.
+func dab_3d(at: Vector3, moved: float) -> void:
+	var r := brush_size / 4.0 * Car3D.S
+	var col := Color.WHITE if tool == "eraser" else _next_color(moved * 1.5)
+	var sp: Array = view3d.car.spots(at, r)
+	for s: Array in sp:
+		_stamp_on(s[0], s[1], "dot", int(s[2] * 2.0), col, false)
+	if glitter and tool != "eraser" and randf() < 0.6 and not sp.is_empty():
+		_sparkles_on(sp[0][0], sp[0][1], brush_size * 0.5, 3)
+
+
+func end_stroke() -> void:
+	_autosave()
+
+
+func mask(shape_name: String, sz: int, flip := false) -> Image:
 	var key := "%s%d" % [shape_name, sz]
+	if flip and shape_name != "dot":
+		if not masks.has(key + "f"):
+			var m := Image.new()
+			m.copy_from(mask(shape_name, sz))
+			m.flip_x()
+			masks[key + "f"] = m
+		return masks[key + "f"]
 	if masks.has(key):
 		return masks[key]
 	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
@@ -693,37 +964,51 @@ func _fill() -> void:
 	if pad:
 		pad.fill(color)
 		return
+	if in3d:
+		Car3D.ensure_skin(design)
 	_push_undo()
-	if rainbow:
-		design.rainbow = true
-		var stripes := 40
-		var w := CarDesign.PAINT_W / stripes
-		for i in stripes:
-			design.paint.fill_rect(Rect2i(i * w, 0, w, CarDesign.PAINT_H), Color.from_hsv(float(i) / stripes, 0.8, 1.0))
-	else:
-		design.paint.fill(color)
+	var surf := design.surfaces()
+	for k in surf.size():
+		var img: Image = surf[k][0]
+		if pattern >= 0 and tool != "eraser":
+			img.blit_rect(_pattern_for(k), Rect2i(PAD, PAD, img.get_width(), img.get_height()), Vector2i.ZERO)
+		elif rainbow:
+			design.rainbow = true
+			var w := CarDesign.PAINT_W / 40
+			for i in img.get_width() / w:
+				img.fill_rect(Rect2i(i * w, 0, w, img.get_height()), Color.from_hsv(fmod(i / 40.0, 1.0), 0.8, 1.0))
+		else:
+			img.fill(color)
 	var was_eraser := tool == "eraser"
 	if was_eraser:
 		tool = "brush"
 	var fx_col := _fx_color()
 	if design.magic:
-		design.fx.fill(fx_col)
+		design.fix_skin_fx()
+		for pair: Array in design.surfaces():
+			(pair[1] as Image).fill(fx_col)
 	if glitter:
-		for i in 60:
-			_sparkles(Vector2(randf() * CarDesign.PAINT_W, randf() * CarDesign.PAINT_H), 40.0, 6)
-	car.refresh_paint()
+		for k in surf.size():
+			var img: Image = surf[k][0]
+			for i in 60 * img.get_width() / CarDesign.PAINT_W:
+				_sparkles_on(k, Vector2(randf() * img.get_width(), randf() * img.get_height()), 40.0, 6)
+	dirty = 7
+	show_paint()
 	_refresh()
 	_autosave()
 
 
 func _push_undo() -> void:
-	var copy := Image.new()
-	copy.copy_from(design.paint)
-	var fx_copy: Image = null
-	if design.magic:
-		fx_copy = Image.new()
-		fx_copy.copy_from(design.fx)
-	undo.append([copy, fx_copy])
+	var entry: Array = []
+	for pair: Array in design.surfaces():
+		var copy := Image.new()
+		copy.copy_from(pair[0])
+		var fx_copy: Image = null
+		if design.magic:
+			fx_copy = Image.new()
+			fx_copy.copy_from(pair[1])
+		entry.append([copy, fx_copy])
+	undo.append(entry)
 	if undo.size() > MAX_UNDO:
 		undo.pop_front()
 
@@ -735,12 +1020,15 @@ func _undo() -> void:
 	if undo.is_empty():
 		return
 	var entry: Array = undo.pop_back()
-	design.paint.copy_from(entry[0])
-	if entry[1] != null:
-		design.fx.copy_from(entry[1])
-	elif design.magic:
-		design.fx.fill(Color.BLACK)
-	car.refresh_paint()
+	var surf := design.surfaces()
+	for i in mini(entry.size(), surf.size()):
+		(surf[i][0] as Image).copy_from(entry[i][0])
+		if entry[i][1] != null:
+			(surf[i][1] as Image).copy_from(entry[i][1])
+		elif design.magic:
+			(surf[i][1] as Image).fill(Color.BLACK)
+	dirty = 7
+	show_paint()
 	_autosave()
 
 

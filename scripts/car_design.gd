@@ -4,6 +4,8 @@ extends RefCounted
 
 const PAINT_W := 800
 const PAINT_H := 400
+const TOP_W := 2400  # the 3D paint band that runs right round the car: roof, hood, back and belly
+const TOP_H := 400
 
 var id := ""
 var body := 0
@@ -17,6 +19,14 @@ var glitter := false
 var magic := false  # true once glow or color-changing paint has been used
 var paint: Image
 var fx: Image  # magic paint map, same size as the paint: red = glows, green = changes color
+# 3D paint. The 2D paint above is the car's right side. Once she paints the car
+# in 3D it also gets its own left side and a band that runs over the roof, hood,
+# back and belly. Before that, the 3D car makes those from the 2D paint.
+var skin3d := false
+var left: Image
+var top: Image
+var left_fx: Image
+var top_fx: Image
 
 
 func _init() -> void:
@@ -38,7 +48,7 @@ static func make_default(col: Color, body_index: int) -> CarDesign:
 
 
 func to_dict() -> Dictionary:
-	return {"id": id, "body": body, "wheel": wheel, "driver": driver, "extras": extras, "rainbow": rainbow, "glitter": glitter, "magic": magic, "extra_pos": extra_pos, "passengers": passengers}
+	return {"id": id, "body": body, "wheel": wheel, "driver": driver, "extras": extras, "rainbow": rainbow, "glitter": glitter, "magic": magic, "extra_pos": extra_pos, "passengers": passengers, "skin3d": skin3d}
 
 
 static func from_dict(d: Dictionary) -> CarDesign:
@@ -72,7 +82,52 @@ static func from_dict(d: Dictionary) -> CarDesign:
 		if fimg and fimg.get_width() == PAINT_W and fimg.get_height() == PAINT_H:
 			fimg.convert(Image.FORMAT_RGBA8)
 			c.fx = fimg
+	if bool(d.get("skin3d", false)):
+		c.left = _load(c.side_path("left"), PAINT_W, PAINT_H)
+		c.top = _load(c.side_path("top"), TOP_W, TOP_H)
+		c.skin3d = c.left != null and c.top != null
+		if c.skin3d and c.magic:
+			c.left_fx = _load(c.side_path("left_fx"), PAINT_W, PAINT_H)
+			c.top_fx = _load(c.side_path("top_fx"), TOP_W, TOP_H)
+		c.fix_skin_fx()
 	return c
+
+
+static func _load(path: String, w: int, h: int) -> Image:
+	if not FileAccess.file_exists(path):
+		return null
+	var img := Image.load_from_file(path)
+	if img == null or img.get_width() != w or img.get_height() != h:
+		return null
+	img.convert(Image.FORMAT_RGBA8)
+	return img
+
+
+## Every image that holds paint, with its magic map: [paint, fx] pairs.
+## The left side and the band only exist once the car has been painted in 3D.
+func surfaces() -> Array:
+	var out: Array = [[paint, fx]]
+	if skin3d:
+		fix_skin_fx()
+		out.append([left, left_fx])
+		out.append([top, top_fx])
+	return out
+
+
+## Makes sure the 3D left side and band have magic maps to paint on.
+func fix_skin_fx() -> void:
+	if not skin3d:
+		return
+	if left_fx == null:
+		left_fx = Image.create(PAINT_W, PAINT_H, false, Image.FORMAT_RGBA8)
+		left_fx.fill(Color.BLACK)
+	if top_fx == null:
+		top_fx = Image.create(TOP_W, TOP_H, false, Image.FORMAT_RGBA8)
+		top_fx.fill(Color.BLACK)
+
+
+func side_path(part: String) -> String:
+	return "user://cars/%s_%s.png" % [id, part]
 
 
 ## Who sits in extra seat `i`: her pick, or else the next animal that is not driving.
@@ -95,6 +150,13 @@ func save_paint() -> void:
 	paint.save_png(paint_path())
 	if magic:
 		fx.save_png(fx_path())
+	if skin3d:
+		left.save_png(side_path("left"))
+		top.save_png(side_path("top"))
+		if magic:
+			fix_skin_fx()
+			left_fx.save_png(side_path("left_fx"))
+			top_fx.save_png(side_path("top_fx"))
 
 
 func fx_path() -> String:
