@@ -4,7 +4,7 @@ An original kids' game: design and paint your own car, then drive it through the
 
 ## What is in the game
 
-- **Paint studio**: finger painting on the car, three brush sizes, paint bucket, eraser, undo, rainbow paint, glitter paint and six stamps.
+- **Paint studio**: finger painting on the car, three brush sizes, paint bucket, lasso (circle an area, paint only inside it), eraser, undo, rainbow paint, glitter paint and six stamps.
 - **Parts**: five car bodies (including a monster truck), four wheel styles, five animal drivers with wagging tails, and twelve add-ons that can be worn together. Some are bought with stars.
 - **Garage**: keeps every car. Each car has buttons to repaint it, give it to player 2, take a photo, or throw it away (two taps).
 - **Thirteen worlds**: Sunny Hills, Squishy Swamp, Dino Valley, Moon Hop, Beach Blast, Jungle Stomp, Frosty Peaks, Spooky Swamp, Lava Land, Mars Dash, Cloud City, Deep Sea Dive and Rainbow Galaxy. Ramps, big ramps, hills, dips, rumble strips, mud puddles and car washes.

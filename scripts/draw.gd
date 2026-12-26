@@ -430,6 +430,15 @@ static func icon(ci: CanvasItem, icon_name: String, r: Rect2, col: Color) -> voi
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.65, -0.45) * s, c + Vector2(0.65, -0.45) * s, c + Vector2(0.45, 0.7) * s, c + Vector2(-0.45, 0.7) * s]), col)
 			ci.draw_arc(c + Vector2(0, -0.45) * s, s * 0.6, PI, TAU, 12, col, s * 0.1)
 			ellipse(ci, c + Vector2(0, -0.45) * s, s * 0.6, s * 0.16, Color("ff5fa2"))
+		"lasso":
+			# a loop of dashes with a little paint drop inside
+			var pts := PackedVector2Array()
+			for i in 17:
+				var a := TAU * i / 16.0
+				pts.append(c + Vector2(cos(a) * 0.85, sin(a) * 0.6) * s + Vector2(0, -0.1) * s)
+			ci.draw_polyline(pts, Color("ffe14a"), s * 0.16, true)
+			ci.draw_circle(c + Vector2(0, -0.1) * s, s * 0.26, Color("ff5fa2"))
+			ci.draw_polyline(PackedVector2Array([c + Vector2(0.6, 0.35) * s, c + Vector2(0.9, 0.75) * s, c + Vector2(0.6, 0.95) * s, c + Vector2(0.3, 0.8) * s]), Color("ffe14a"), s * 0.12, true)
 		"eraser":
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.8, 0.2) * s, c + Vector2(0.1, -0.7) * s, c + Vector2(0.8, 0) * s, c + Vector2(-0.1, 0.9) * s]), Color("ff9ec4"))
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.8, 0.2) * s, c + Vector2(-0.45, -0.15) * s, c + Vector2(0.25, 0.55) * s, c + Vector2(-0.1, 0.9) * s]), col)
