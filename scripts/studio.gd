@@ -9,7 +9,7 @@ const MAX_UNDO := 6
 
 var design: CarDesign
 var car: CarVisual
-var tool := "brush"  # "brush", "eraser", "stamp" or "sticker" (one of her own drawings)
+var tool := "brush"  # "brush", "eraser", "stamp", "sticker" (one of her own drawings), "move" or "lasso"
 var magic := ""  # "", "glow" or "shift" (color-changing): magic paint on top of the color
 var sticker_sel := -1
 var pad: StickerPad  # the sticker drawing pad, while it is open
@@ -47,10 +47,25 @@ var glitter_button: IconButton
 var glow_button: IconButton
 var shift_button: IconButton
 var move_button: IconButton
+var lasso_button: IconButton
+var lasso: LassoLine
+var lasso_pts := PackedVector2Array()  # the loop she is drawing, in paint pictures pixels
 var turn_button: IconButton
 var grabbed := -1  # the add-on being moved
 var grab_offset := Vector2.ZERO
 var ring: Ring
+
+
+## The loop she draws with the lasso: a bright line with a dark edge, closed with a dashed line back to the start.
+class LassoLine extends Node2D:
+	var pts := PackedVector2Array()
+
+	func _draw() -> void:
+		if pts.size() < 2:
+			return
+		draw_polyline(pts, Color(0.15, 0.15, 0.2, 0.7), 9.0, true)
+		draw_polyline(pts, Color("ffe14a"), 5.0, true)
+		draw_dashed_line(pts[pts.size() - 1], pts[0], Color("ffe14a"), 4.0, 14.0)
 
 
 ## A yellow ring around the add-on she is moving.
@@ -146,11 +161,18 @@ func _ready() -> void:
 		if tool == "move" and (grabbed < 0 or not design.extras.has(grabbed)):
 			grabbed = design.extras.back() if not design.extras.is_empty() else -1
 		_refresh())
+	# the lasso: circle an area, and the paint goes only inside the circle
+	lasso_button = _button(Vector2(rx[0], 520), Vector2(70, 70), Color("5a6a9a"), "lasso")
+	lasso_button.pressed.connect(func() -> void:
+		tool = "brush" if tool == "lasso" else "lasso"
+		_refresh())
 	turn_button = _button(Vector2(rx[1], 520), Vector2(70, 70), Color("2f8a6a"), "flipf")
 	turn_button.pressed.connect(_turn_grabbed)
 	ring = Ring.new()
 	ring.visible = false
 	car.box.add_child(ring)
+	lasso = LassoLine.new()
+	add_child(lasso)
 
 	# bottom row: six tabs (bodies, wheels, drivers, add-ons, stamps, her own stickers) and the things in the open tab
 	var kinds := ["body", "wheel", "driver", "extra", "stamp", "sticker"]
@@ -163,7 +185,7 @@ func _ready() -> void:
 			page = 0
 			_build_parts())
 		tab_buttons[k] = b
-	if Game.dev_tab != "":
+	if Game.dev_tab != "" and Game.dev_tab != "lasso":
 		tab = "sticker" if Game.dev_tab == "pad" else Game.dev_tab
 	_build_parts()
 	_refresh()
@@ -175,6 +197,9 @@ func _ready() -> void:
 func _dev_demo() -> void:
 	color = Color("4a7dff")
 	_fill()
+	if Game.dev_tab == "lasso":
+		_dev_lasso()
+		return
 	rainbow = true
 	glitter = true
 	_begin(Vector2(40, 250))
@@ -227,6 +252,42 @@ func _dev_demo() -> void:
 		car.rebuild()
 		_build_parts()
 	_refresh()
+
+
+## Developer check (`--tab=lasso`): circles a pink oval, a rainbow star and a glowing yellow bow-tie loop that crosses itself.
+func _dev_lasso() -> void:
+	tool = "lasso"
+	var loops := [
+		[Color("ff5fa2"), "", false, _oval(Vector2(220, 200), 130, 80)],
+		[Color.WHITE, "", true, _star(Vector2(560, 190), 110, 45)],
+		[Color("ffe14a"), "glow", false, [Vector2(330, 90), Vector2(480, 320), Vector2(480, 90), Vector2(330, 320)]],
+	]
+	for l in loops:
+		color = l[0]
+		rainbow = l[2]
+		magic = l[1]
+		lasso_pts = PackedVector2Array(l[3])
+		_lasso_show()
+		_lasso_done()
+	rainbow = false
+	magic = ""
+	car.refresh_paint()
+	_refresh()
+
+
+func _oval(c: Vector2, rx: float, ry: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in 40:
+		out.append(c + Vector2(cos(TAU * i / 40.0) * rx, sin(TAU * i / 40.0) * ry))
+	return out
+
+
+func _star(c: Vector2, ro: float, ri: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in 10:
+		var r := ro if i % 2 == 0 else ri
+		out.append(c + Vector2.from_angle(-PI / 2 + TAU * i / 10.0) * r)
+	return out
 
 
 func _build_parts() -> void:
@@ -350,6 +411,7 @@ func _refresh() -> void:
 	rainbow_button.selected = rainbow
 	glitter_button.selected = glitter
 	move_button.selected = tool == "move"
+	lasso_button.selected = tool == "lasso"
 	turn_button.visible = tool == "move"
 	_place_ring()
 	glow_button.selected = magic == "glow"
@@ -549,9 +611,16 @@ func _gui_input(event: InputEvent) -> void:
 		if event.pressed:
 			_begin(car.to_paint(event.position))
 		else:
-			if painting:
+			if lasso_pts.size() > 0:
+				_lasso_done()
+			elif painting:
 				_autosave()
 			painting = false
+	elif event is InputEventMouseMotion and lasso_pts.size() > 0:
+		var q: Vector2 = car.to_paint(event.position)
+		if lasso_pts[lasso_pts.size() - 1].distance_to(q) >= 6.0:
+			lasso_pts.append(q)
+			_lasso_show()
 	elif event is InputEventMouseMotion and painting:
 		_stroke_to(car.to_paint(event.position))
 
@@ -561,6 +630,10 @@ func _begin(p: Vector2) -> void:
 		return
 	if tool == "move":
 		_grab(p * 0.5)
+		return
+	if tool == "lasso":
+		lasso_pts = PackedVector2Array([p])
+		_lasso_show()
 		return
 	if _tap_passenger(p * 0.5):
 		return
@@ -687,6 +760,99 @@ func mask(shape_name: String, sz: int) -> Image:
 						break
 	masks[key] = img
 	return img
+
+
+func _lasso_show() -> void:
+	var out := PackedVector2Array()
+	for q in lasso_pts:
+		out.append(car.box.to_global(q * 0.5))
+	lasso.pts = out
+	lasso.queue_redraw()
+
+
+## She lifted her finger: close the loop and paint inside it.
+func _lasso_done() -> void:
+	var pts := lasso_pts
+	lasso_pts = PackedVector2Array()
+	lasso.pts = PackedVector2Array()
+	lasso.queue_redraw()
+	if pts.size() < 4:
+		return
+	_push_undo()
+	if not fill_polygon(pts):
+		undo.pop_back()
+		return
+	Sfx.play("tap")
+	car.refresh_paint()
+	_autosave()
+
+
+## Paints the current color (rainbow, glitter and magic too) inside a loop, in paint pictures pixels.
+## Returns false if the loop is too small to hold anything.
+func fill_polygon(pts: PackedVector2Array) -> bool:
+	var W := CarDesign.PAINT_W
+	var H := CarDesign.PAINT_H
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for q in pts:
+		lo = lo.min(q)
+		hi = hi.max(q)
+	var x0 := clampi(int(floor(lo.x)), 0, W)
+	var y0 := clampi(int(floor(lo.y)), 0, H)
+	var x1 := clampi(int(ceil(hi.x)), 0, W)
+	var y1 := clampi(int(ceil(hi.y)), 0, H)
+	if x1 - x0 < 4 or y1 - y0 < 4:
+		return false
+	var bw := x1 - x0
+	var bh := y1 - y0
+	# scanline fill, even-odd, so a loop that crosses itself still works
+	var m := Image.create(bw, bh, false, Image.FORMAT_RGBA8)
+	var n := pts.size()
+	var covered := 0
+	for y in bh:
+		var yy := y0 + y + 0.5
+		var xs: Array[float] = []
+		for i in n:
+			var a := pts[i]
+			var b := pts[(i + 1) % n]
+			if (a.y <= yy and b.y > yy) or (b.y <= yy and a.y > yy):
+				xs.append(a.x + (yy - a.y) / (b.y - a.y) * (b.x - a.x))
+		xs.sort()
+		for k in range(0, xs.size() - 1, 2):
+			var xa := clampi(int(round(xs[k])) - x0, 0, bw)
+			var xb := clampi(int(round(xs[k + 1])) - x0, 0, bw)
+			if xb > xa:
+				m.fill_rect(Rect2i(xa, y, xb - xa, 1), Color.WHITE)
+				covered += xb - xa
+	if covered < 16:
+		return false
+	var src := Image.create(bw, bh, false, Image.FORMAT_RGBA8)
+	if rainbow:
+		design.rainbow = true
+		var stripes := 40
+		var w := W / stripes
+		for i in stripes:
+			var sx := i * w - x0
+			var sa := maxi(sx, 0)
+			var sb := mini(sx + w, bw)
+			if sb > sa:
+				src.fill_rect(Rect2i(sa, 0, sb - sa, bh), Color.from_hsv(float(i) / stripes, 0.8, 1.0))
+	else:
+		src.fill(color)
+	var rect := Rect2i(0, 0, bw, bh)
+	design.paint.blend_rect_mask(src, m, rect, Vector2i(x0, y0))
+	var fx_col := _fx_color()
+	if design.magic:
+		var fx_src := Image.create(bw, bh, false, Image.FORMAT_RGBA8)
+		fx_src.fill(fx_col)
+		design.fx.blend_rect_mask(fx_src, m, rect, Vector2i(x0, y0))
+	if glitter:
+		var sparks := int(covered / 900.0) + 2
+		for i in sparks * 4:
+			var q := Vector2(randi_range(0, bw - 1), randi_range(0, bh - 1))
+			if m.get_pixelv(Vector2i(q)).a > 0.5:
+				_sparkles(q + Vector2(x0, y0), 14.0, 3)
+	return true
 
 
 func _fill() -> void:
