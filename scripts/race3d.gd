@@ -316,10 +316,11 @@ func _process(delta: float) -> void:
 			star_nodes[i].rotation.y += delta * 2.5
 
 
-## Makes the thumbstick gentle: a small dead zone in the middle, then a curve so small pushes turn a little.
+## Makes the thumbstick gentle but steady: a tiny dead zone, then an even, straight ramp so
+## the turn grows smoothly with the push (no "nothing, nothing, then too much"), capped a bit below full.
 func _soft_steer(x: float) -> float:
-	var a := maxf(absf(x) - 0.2, 0.0) / 0.8
-	return signf(x) * a * a * 0.85
+	var a := maxf(absf(x) - 0.08, 0.0) / 0.92
+	return signf(x) * a * 0.8
 
 
 func _physics_process(delta: float) -> void:
@@ -388,7 +389,7 @@ func _physics_process(delta: float) -> void:
 			spin = true
 		stick_view[i] = lean
 		# ease toward the wanted steering so a quick flick of the thumb can't whip the car round
-		r.steer = move_toward(r.steer, clampf(steer, -1.0, 1.0), 4.5 * delta)
+		r.steer = move_toward(r.steer, clampf(steer, -1.0, 1.0), 9.0 * delta)
 		r.gas = gas and not brake
 		r.brake = brake
 		if (jump and not jump_held[i]) or jump_taps[i] > 0:
