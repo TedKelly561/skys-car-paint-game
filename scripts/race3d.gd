@@ -4,6 +4,7 @@ extends Control
 ## star counts, and the race ends when everyone has crossed the line.
 
 const STAR_REACH := 2.6
+const FRIENDS_GO_TIME := 3.6  # seconds after the race loads; the intro camera swing ends at 2.6
 
 var track: Track3D
 var world: Node3D
@@ -18,6 +19,8 @@ var star_takers: Array[Dictionary] = []
 var star_mat: StandardMaterial3D
 var star_faded: StandardMaterial3D
 var touches := {}
+var stick_view: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]  # where the thumbstick ball leans
+var stick_held: Array[bool] = [false, false]
 var jump_held: Array[bool] = [false, false]
 var spin_held: Array[bool] = [false, false]
 var jump_taps: Array[int] = [0, 0]
@@ -40,10 +43,6 @@ class Hud extends Control:
 
 	func _process(_d: float) -> void:
 		queue_redraw()
-
-	func _arrow(at: Vector2, dir: float, on: bool) -> void:
-		draw_circle(at, 62, Color(0.3, 0.5, 1.0, 0.8 if on else 0.42))
-		draw_colored_polygon(PackedVector2Array([at + Vector2(dir * 34, 0), at + Vector2(-dir * 18, -34), at + Vector2(-dir * 18, 34)]), Color.WHITE)
 
 	func _draw() -> void:
 		var font := ThemeDB.fallback_font
@@ -73,12 +72,10 @@ class Hud extends Control:
 			if race.done:
 				continue
 			# see-through touch buttons: steering on the left, go and jump on the right
-			var steer: float = me.steer
-			_arrow(race.spot(i, "left"), -1.0, steer < -0.3)
-			_arrow(race.spot(i, "right"), 1.0, steer > 0.3)
+			Draw.thumbstick(self, race.spot(i, "stick"), race.stick_view[i], race.stick_held[i])
 			var gp: Vector2 = race.spot(i, "gas")
 			draw_circle(gp, 66, Color(0.25, 0.8, 0.35, 0.8 if me.gas else 0.42))
-			Draw.icon(self, "up", Rect2(gp - Vector2(40, 40), Vector2(80, 80)), Color.WHITE)
+			Draw.icon(self, "play", Rect2(gp - Vector2(40, 40), Vector2(80, 80)), Color.WHITE)
 			var jp: Vector2 = race.spot(i, "jump")
 			draw_circle(jp, 54, Color(1.0, 0.8, 0.2, 0.8 if race.jump_held[i] else 0.45))
 			draw_colored_polygon(PackedVector2Array([jp + Vector2(-30, 22), jp + Vector2(-14, -8), jp + Vector2(0, -24), jp + Vector2(14, -8), jp + Vector2(30, 22), jp + Vector2(18, 22), jp + Vector2(0, -6), jp + Vector2(-18, 22)]), Color.WHITE)
@@ -268,10 +265,8 @@ func spot(i: int, what: String) -> Vector2:
 	var r := rects[i]
 	var by := r.end.y - 84.0
 	match what:
-		"left":
-			return Vector2(r.position.x + 92, by)
-		"right":
-			return Vector2(r.position.x + 248, by)
+		"stick":
+			return Vector2(r.position.x + 175, by - 40)
 		"gas":
 			return Vector2(r.end.x - 96, by)
 		"jump":
@@ -281,8 +276,16 @@ func spot(i: int, what: String) -> Vector2:
 		"brake":
 			return Vector2(r.end.x - 84, by - 138)
 		"horn":
-			return Vector2(r.position.x + 92, by - 132)
+			return Vector2(r.position.x + 372, by + 4)
 	return Vector2.ZERO
+
+
+## How far a finger at p leans player i's thumbstick, each side from -1 to 1. Null if p is not on the stick.
+func stick_lean(i: int, p: Vector2) -> Variant:
+	var off := p - spot(i, "stick")
+	if off.length() > 140.0:
+		return null
+	return (off / 100.0).limit_length(1.0)
 
 
 func _update_cams(delta: float) -> void:
@@ -311,6 +314,13 @@ func _process(delta: float) -> void:
 	for i in star_nodes.size():
 		if star_nodes[i].visible:
 			star_nodes[i].rotation.y += delta * 2.5
+
+
+## Makes the thumbstick gentle but steady: a tiny dead zone, then an even, straight ramp so
+## the turn grows smoothly with the push (no "nothing, nothing, then too much"), capped a bit below full.
+func _soft_steer(x: float) -> float:
+	var a := maxf(absf(x) - 0.08, 0.0) / 0.92
+	return signf(x) * a * 0.9
 
 
 func _physics_process(delta: float) -> void:
@@ -349,10 +359,19 @@ func _physics_process(delta: float) -> void:
 			jump = jump or Input.is_joy_button_pressed(dv, JOY_BUTTON_Y)
 			spin = spin or Input.is_joy_button_pressed(dv, JOY_BUTTON_LEFT_SHOULDER) or Input.is_joy_button_pressed(dv, JOY_BUTTON_RIGHT_SHOULDER)
 			horn = horn or Input.is_joy_button_pressed(dv, JOY_BUTTON_X)
+		var lean := Vector2.ZERO
+		stick_held[i] = false
 		for p: Vector2 in touches.values():
 			if not rects[i].has_point(p):
 				continue
-			if p.distance_to(spot(i, "jump")) < 70.0:
+			var sl: Variant = stick_lean(i, p)
+			if sl != null and p.distance_to(spot(i, "horn")) >= 56.0:
+				lean = sl
+				stick_held[i] = true
+				steer += _soft_steer(lean.x)
+				if lean.y < -0.4:
+					jump = true  # push the stick up to jump; down does nothing
+			elif p.distance_to(spot(i, "jump")) < 70.0:
 				jump = true
 			elif p.distance_to(spot(i, "spin")) < 62.0:
 				spin = true
@@ -360,10 +379,6 @@ func _physics_process(delta: float) -> void:
 				brake = true
 			elif p.distance_to(spot(i, "horn")) < 56.0:
 				horn = true
-			elif p.x < rects[i].position.x + 170.0:
-				steer -= 1.0
-			elif p.x < rects[i].position.x + 420.0:
-				steer += 1.0
 			elif p.x > rects[i].end.x - 420.0:
 				gas = true
 		if Game.dev_gas and OS.has_environment("CALM"):
@@ -372,7 +387,9 @@ func _physics_process(delta: float) -> void:
 			steer = sin(time * 0.9 + i) * 0.9
 			jump = fmod(time, 3.0) < 0.1
 			spin = true
-		r.steer = clampf(steer, -1.0, 1.0)
+		stick_view[i] = lean
+		# ease toward the wanted steering so a quick flick of the thumb can't whip the car round
+		r.steer = move_toward(r.steer, clampf(steer, -1.0, 1.0), 12.0 * delta)
 		r.gas = gas and not brake
 		r.brake = brake
 		if (jump and not jump_held[i]) or jump_taps[i] > 0:
@@ -389,7 +406,9 @@ func _physics_process(delta: float) -> void:
 		spin_held[i] = spin
 		r.step(delta)
 	for f in friends:
-		f.drive_self(delta, racers[0])
+		# the computer cars wait at the line until the camera has finished swinging round
+		if time >= FRIENDS_GO_TIME:
+			f.drive_self(delta, racers[0])
 		f.step(delta)
 	# cars gently push each other apart instead of crashing
 	var all: Array[Racer3D] = racers + friends

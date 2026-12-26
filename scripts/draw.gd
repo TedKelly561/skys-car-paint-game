@@ -507,3 +507,20 @@ static func icon(ci: CanvasItem, icon_name: String, r: Rect2, col: Color) -> voi
 			ci.draw_colored_polygon(star_pts(c + Vector2(-0.2, 0.1) * s, s * 0.65, 4, 0.3), Color("ffe14a"))
 			ci.draw_colored_polygon(star_pts(c + Vector2(0.5, -0.5) * s, s * 0.35, 4, 0.3), Color.WHITE)
 			ci.draw_colored_polygon(star_pts(c + Vector2(0.45, 0.55) * s, s * 0.25, 4, 0.3), Color("ffb3d9"))
+
+
+## The thumbstick for the left thumb: a round base with a ball that leans where the thumb is.
+## lean is -1..1 on each side (x right, y down); pass Vector2.ZERO when nobody is touching it.
+static func thumbstick(ci: CanvasItem, c: Vector2, lean: Vector2, held: bool) -> void:
+	draw_stick_arrow(ci, c + Vector2(0, -122), Vector2(0, -1))
+	draw_stick_arrow(ci, c + Vector2(-122, 0), Vector2(-1, 0))
+	draw_stick_arrow(ci, c + Vector2(122, 0), Vector2(1, 0))
+	ci.draw_circle(c, 100, Color(0.1, 0.12, 0.2, 0.3))
+	ci.draw_arc(c, 100, 0.0, TAU, 48, Color(1, 1, 1, 0.55), 5.0)
+	ci.draw_circle(c + lean * 55.0, 52, Color(0.3, 0.5, 1.0, 0.9 if held else 0.55))
+	ci.draw_arc(c + lean * 55.0, 52, 0.0, TAU, 32, Color(1, 1, 1, 0.85), 4.0)
+
+
+static func draw_stick_arrow(ci: CanvasItem, at: Vector2, dir: Vector2) -> void:
+	var side := Vector2(-dir.y, dir.x)
+	ci.draw_colored_polygon(PackedVector2Array([at + dir * 16, at - dir * 10 + side * 16, at - dir * 10 - side * 16]), Color(1, 1, 1, 0.7))

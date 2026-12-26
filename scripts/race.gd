@@ -12,6 +12,8 @@ var rects: Array[Rect2] = []
 var star_nodes: Array[StarPickup] = []
 var touches := {}
 var jump_held: Array[bool] = [false, false]
+var stick_view: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]  # where the thumbstick ball leans
+var stick_held: Array[bool] = [false, false]
 var jump_taps: Array[int] = [0, 0]  # touch-button presses waiting to be used
 var horn_taps: Array[int] = [0, 0]
 var horn_held: Array[bool] = [false, false]
@@ -71,10 +73,8 @@ class Hud extends Control:
 				continue
 			# see-through touch buttons: brake on the left, go on the right
 			var by := r.end.y - 80.0
-			var brake_on: bool = race.racers[i].brake
 			var gas_on: bool = race.racers[i].gas
-			draw_circle(Vector2(r.position.x + 90, by), 62, Color(1, 0.3, 0.3, 0.75 if brake_on else 0.4))
-			Draw.icon(self, "back", Rect2(r.position.x + 50, by - 40, 80, 80), Color.WHITE)
+			Draw.thumbstick(self, race.stick_spot(i), race.stick_view[i], race.stick_held[i])
 			for dir in [-1.0, 1.0]:
 				var fp: Vector2 = race.flip_spot(i, dir)
 				draw_circle(fp, 50, Color(0.45, 0.55, 1.0, 0.8 if race.racers[i].flip_dir == dir else 0.45))
@@ -176,18 +176,32 @@ func _ready() -> void:
 
 ## Where player i's on-screen jump button is.
 func jump_spot(i: int) -> Vector2:
-	return Vector2(rects[i].position.x + 240.0, rects[i].end.y - 76.0)
+	return Vector2(rects[i].position.x + 310.0, rects[i].end.y - 76.0)
 
 
 ## Where player i's horn button is.
 func horn_spot(i: int) -> Vector2:
-	return Vector2(rects[i].end.x - 240.0, rects[i].end.y - 76.0)
+	return Vector2(rects[i].end.x - 310.0, rects[i].end.y - 76.0)
 
 
 ## Where player i's flip buttons are: back flip on the left, forward flip on the right.
 func flip_spot(i: int, dir: float) -> Vector2:
-	var x := rects[i].position.x + 90.0 if dir < 0.0 else rects[i].end.x - 90.0
-	return Vector2(x, rects[i].end.y - 212.0)
+	var x := rects[i].position.x + 310.0 if dir < 0.0 else rects[i].end.x - 310.0
+	return Vector2(x, rects[i].end.y - 205.0)
+
+
+## Where the middle of player i's thumbstick is (left thumb: left = brake, right = go, up = jump).
+func stick_spot(i: int) -> Vector2:
+	return Vector2(rects[i].position.x + 140.0, rects[i].end.y - 130.0)
+
+
+## How far a finger at p leans the thumbstick, each side from -1 to 1. Null if p is not on the stick.
+## The stick grabs a wide round area so a thumb that drifts off the edge keeps steering.
+func stick_lean(i: int, p: Vector2) -> Variant:
+	var off := p - stick_spot(i)
+	if off.length() > 125.0:
+		return null
+	return (off / 100.0).limit_length(1.0)
 
 
 func _cam_target(r: Racer) -> Vector2:
@@ -241,8 +255,20 @@ func _physics_process(_delta: float) -> void:
 				flip = -1.0
 			if Input.is_joy_button_pressed(d, JOY_BUTTON_RIGHT_SHOULDER):
 				flip = 1.0
+		var lean := Vector2.ZERO
+		stick_held[i] = false
 		for p: Vector2 in touches.values():
-			if p.distance_to(jump_spot(i)) < 80.0:
+			var sl: Variant = stick_lean(i, p)
+			if sl != null and p.distance_to(jump_spot(i)) >= 66.0 and p.distance_to(flip_spot(i, -1.0)) >= 66.0:
+				lean = sl
+				stick_held[i] = true
+				if lean.x > 0.3:
+					gas = true
+				elif lean.x < -0.3:
+					brake = true
+				if lean.y < -0.45:
+					jump = true
+			elif p.distance_to(jump_spot(i)) < 66.0:
 				jump = true
 			elif p.distance_to(horn_spot(i)) < 66.0:
 				horn = true
@@ -255,6 +281,7 @@ func _physics_process(_delta: float) -> void:
 					gas = true
 				else:
 					brake = true
+		stick_view[i] = lean
 		racers[i].gas = gas and not brake
 		racers[i].brake = brake
 		racers[i].flip_dir = flip
@@ -314,7 +341,7 @@ func _input(event: InputEvent) -> void:
 		if event.pressed:
 			touches[event.index] = event.position
 			for i in racers.size():
-				if event.position.distance_to(jump_spot(i)) < 80.0:
+				if event.position.distance_to(jump_spot(i)) < 66.0:
 					jump_taps[i] += 1
 				elif event.position.distance_to(horn_spot(i)) < 66.0:
 					horn_taps[i] += 1

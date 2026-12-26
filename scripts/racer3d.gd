@@ -205,7 +205,7 @@ func step(delta: float) -> void:
 	# steering: turn a little away from the road's direction, drift back when let go
 	var grip := clampf(speed / 8.0, 0.0, 1.0)
 	if absf(steer) > 0.05:
-		yaw += steer * 1.9 * grip * delta
+		yaw += steer * 1.55 * grip * delta
 	else:
 		yaw = move_toward(yaw, 0.0, 1.6 * delta)
 	# in a half-pipe the car slides back down toward the middle
