@@ -27,6 +27,7 @@ uniform sampler2D fx_l : filter_nearest, repeat_disable;
 uniform sampler2D fx_t : filter_nearest, repeat_disable;
 uniform float magic = 0.0;
 uniform float mud = 0.0;
+uniform float glitter_all = 0.0;
 varying vec3 lp;
 
 vec3 hsv2rgb(vec3 c) {
@@ -83,10 +84,12 @@ void fragment() {
 	ALBEDO = col;
 	ROUGHNESS = mix(0.35, 0.95, m);
 	EMISSION = glow * (1.0 - m);
-	if (speck > 0.5) {
+	if (speck > 0.5 || glitter_all > 0.5) {
 		vec2 g = floor(su * 12.0);
 		float tw = hash(g + floor(TIME * 6.0));
-		EMISSION += vec3(1.0, 0.95, 0.7) * step(0.85, tw) * (1.0 - m) * 2.0;
+		// glitter paint twinkles a lot where she painted it; an older car twinkles lightly all over
+		float rate = speck > 0.5 ? 0.9 : 0.985;
+		EMISSION += vec3(1.0, 0.95, 0.7) * step(rate, tw) * (1.0 - m) * 2.2;
 	}
 }
 "
@@ -142,6 +145,7 @@ func build() -> void:
 	body_mat = ShaderMaterial.new()
 	body_mat.shader = sh
 	body_mat.set_shader_parameter("mud", mud)
+	body_mat.set_shader_parameter("glitter_all", 1.0 if design.glitter and design.glitter_all else 0.0)
 	_make_textures()
 
 	var mb := MB3D.new()
@@ -673,6 +677,8 @@ func _make_textures() -> void:
 
 ## Shows new paint. `which` picks the pictures that changed: 1 right side, 2 left side, 4 band.
 func refresh_paint(which := 7) -> void:
+	if body_mat:
+		body_mat.set_shader_parameter("glitter_all", 1.0 if design.glitter and design.glitter_all else 0.0)
 	if not design.skin3d or (design.magic and fx_tex == null) or left_tex == paint_tex:
 		# the car just started using its own 3D pictures or magic paint
 		_make_textures()

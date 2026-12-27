@@ -23,6 +23,8 @@ var dist := 8.2
 var painting := false
 var turning := false
 var locked := false  # the car stays put
+var lock_yaw := 0.0  # where the car sat the moment she locked it
+var lock_pitch := 0.0
 var waiting := false  # locked, and her finger came down beside the car
 var movers: Array[IconButton] = []  # the buttons that move the car, hidden while locked
 var last := Vector2.ZERO
@@ -98,6 +100,11 @@ func setup(st: Control) -> void:
 func set_locked(on: bool) -> void:
 	locked = on
 	turning = false
+	waiting = false
+	if on:  # hold it exactly where it sits right now
+		lock_yaw = yaw
+		lock_pitch = pitch
+		_place_camera()
 	for b in movers:
 		b.visible = not on
 
@@ -131,6 +138,10 @@ func _process(delta: float) -> void:
 	if pending and car:
 		car.refresh_paint(pending)
 		pending = 0
+	if locked and (not is_equal_approx(yaw, lock_yaw) or not is_equal_approx(pitch, lock_pitch)):
+		yaw = lock_yaw  # nothing may move a locked car
+		pitch = lock_pitch
+		_place_camera()
 	var stick := Vector2.ZERO
 	for p in Input.get_connected_joypads():
 		var a := Vector2(Input.get_joy_axis(p, JOY_AXIS_RIGHT_X), Input.get_joy_axis(p, JOY_AXIS_RIGHT_Y))

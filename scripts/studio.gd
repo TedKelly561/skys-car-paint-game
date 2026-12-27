@@ -313,6 +313,15 @@ func _dev_3d() -> void:
 	v.press(Vector2(420, 330))
 	v.release()
 	tool = "brush"
+	if Game.dev_tab == "3dg":
+		v.yaw = 0.75; v.pitch = 0.32; v.turn(Vector2.ZERO)
+		glitter = true
+		color = Color("ff5fa2")
+		v.press(Vector2(250, 330))
+		for k in 30:
+			v.move(Vector2(250 + k * 12, 330 - sin(k * 0.3) * 40))
+		v.release()
+		glitter = false
 	var view: String = Game.dev_tab.get_slice("=", 0)
 	if with_pats:
 		pattern = 4
@@ -788,14 +797,21 @@ func _next_color(moved: float) -> Color:
 
 ## What the stroke writes on the magic map: glow, color-changing, or plain (which paints over magic).
 func _fx_color() -> Color:
+	var col := Color.BLACK
 	if tool != "eraser":
 		if magic == "glow":
 			design.magic = true
-			return Color(1, 0, 0, 1)
-		if magic == "shift":
+			col = Color(1, 0, 0, 1)
+		elif magic == "shift":
 			design.magic = true
-			return Color(0, 1, 0, 1)
-	return Color.BLACK
+			col = Color(0, 1, 0, 1)
+		if glitter:
+			# the blue of the magic map marks where glitter lies, so the whole painted
+			# patch twinkles; plain paint, the eraser or undo writes black and ends it
+			design.magic = true
+			design.glitter = true
+			col.b = 1.0
+	return col
 
 
 func _sparkles(p: Vector2, radius: float, count: int) -> void:
@@ -1020,6 +1036,7 @@ func _fill() -> void:
 		for pair: Array in design.surfaces():
 			(pair[1] as Image).fill(fx_col)
 	design.glitter = false  # a fill covers any glitter that was there
+	design.glitter_all = false
 	if glitter:
 		surf = design.surfaces()
 		for k in surf.size():

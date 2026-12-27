@@ -16,6 +16,7 @@ var extra_pos := {}  # add-ons she has moved: "number" -> [dx, dy, quarter turns
 var passengers: Array = []  # animals in the extra seats of the bus and the long car
 var rainbow := false
 var glitter := false
+var glitter_all := false  # an older car: glitter twinkles over the whole car (new glitter paint is marked where it lies)
 var magic := false  # true once glow or color-changing paint has been used
 var paint: Image
 var fx: Image  # magic paint map, same size as the paint: red = glows, green = changes color
@@ -48,7 +49,7 @@ static func make_default(col: Color, body_index: int) -> CarDesign:
 
 
 func to_dict() -> Dictionary:
-	return {"id": id, "body": body, "wheel": wheel, "driver": driver, "extras": extras, "rainbow": rainbow, "glitter": glitter, "magic": magic, "extra_pos": extra_pos, "passengers": passengers, "skin3d": skin3d}
+	return {"id": id, "body": body, "wheel": wheel, "driver": driver, "extras": extras, "rainbow": rainbow, "glitter": glitter, "glitter_all": glitter_all, "magic": magic, "extra_pos": extra_pos, "passengers": passengers, "skin3d": skin3d}
 
 
 static func from_dict(d: Dictionary) -> CarDesign:
@@ -62,6 +63,7 @@ static func from_dict(d: Dictionary) -> CarDesign:
 			c.extras.append(int(e))
 	c.rainbow = bool(d.get("rainbow", false))
 	c.glitter = bool(d.get("glitter", false))
+	c.glitter_all = bool(d.get("glitter_all", c.glitter))  # saved before glitter was marked: keep twinkling everywhere
 	var path := c.paint_path()
 	if FileAccess.file_exists(path):
 		var img := Image.load_from_file(path)
