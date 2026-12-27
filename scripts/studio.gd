@@ -58,6 +58,7 @@ var ring: Ring
 var view3d: Paint3D  # the 3D painting view, made the first time she taps "3D"
 var in3d := false
 var three_button: IconButton
+var lock_button: IconButton  # holds the 3D car still while she paints
 var dirty := 0  # paint pictures changed since the car was last redrawn: 1 right, 2 left, 4 band
 
 
@@ -92,6 +93,15 @@ func _ready() -> void:
 	three_button.label = "3D"
 	three_button.label_size = 40
 	three_button.pressed.connect(func() -> void: _set_3d(not in3d))
+	# the padlock, across from the 3D button: tap to hold the car still, tap again to let it move
+	lock_button = _button(Vector2(255, 20), Vector2(110, 90), Color("5a6a9a"))
+	lock_button.draw_fn = _draw_lock
+	lock_button.visible = false
+	lock_button.pressed.connect(func() -> void:
+		view3d.set_locked(not view3d.locked)
+		lock_button.selected = view3d.locked
+		lock_button.paint(Color("e8742a") if view3d.locked else Color("5a6a9a"))
+		lock_button.queue_redraw())
 
 	# colors, left side
 	for i in Game.colors.size():
@@ -485,8 +495,20 @@ func _set_3d(on: bool) -> void:
 		view3d.visible = on and pad == null
 	car.visible = not on and pad == null
 	three_button.selected = on
+	lock_button.visible = on and pad == null
 	queue_redraw()
 	_refresh()
+
+
+## A padlock: open while the car can move, shut while it is held still.
+func _draw_lock(ci: CanvasItem, r: Rect2) -> void:
+	var c := r.get_center()
+	var lift := 0.0 if view3d and view3d.locked else -11.0
+	ci.draw_arc(c + Vector2(0, -8 + lift), 17.0, PI, TAU, 20, Color.WHITE, 8.0)
+	ci.draw_line(c + Vector2(-17, -8 + lift), c + Vector2(-17, 2 + lift), Color.WHITE, 8.0)
+	ci.draw_line(c + Vector2(17, -8 + lift), c + Vector2(17, 2), Color.WHITE, 8.0)
+	ci.draw_rect(Rect2(c + Vector2(-27, -2), Vector2(54, 36)), Color.WHITE)
+	ci.draw_circle(c + Vector2(0, 14), 6.0, Color(0.2, 0.2, 0.3))
 
 
 func _rebuild_cars() -> void:
@@ -601,6 +623,7 @@ func _open_pad(slot: int) -> void:
 	car.visible = false
 	if view3d:
 		view3d.visible = false
+	lock_button.visible = false
 	if tool in ["sticker", "eraser", "move"]:
 		tool = "brush"
 	_refresh()
@@ -612,6 +635,7 @@ func pad_closed(slot: int, has_drawing: bool) -> void:
 	car.visible = not in3d
 	if view3d:
 		view3d.visible = in3d
+	lock_button.visible = in3d
 	sticker_tex.erase(slot)
 	if has_drawing:
 		tool = "sticker"
@@ -781,12 +805,20 @@ func _sparkles(p: Vector2, radius: float, count: int) -> void:
 
 func _sparkles_on(surf: int, p: Vector2, radius: float, count: int) -> void:
 	design.glitter = true
-	var img: Image = design.surfaces()[surf][0]
+	# the blue of the magic map marks where glitter lies, so only those specks
+	# twinkle, and painting over them, the eraser or undo takes the twinkle away
+	design.magic = true
+	design.fix_skin_fx()
+	var pair: Array = design.surfaces()[surf]
+	var img: Image = pair[0]
+	var mark := _fx_color()
+	mark.b = 1.0
 	for i in count:
 		var q := p + Vector2.from_angle(randf() * TAU) * sqrt(randf()) * radius
 		var s := randi_range(3, 6)
 		var c: Color = [Color.WHITE, Color("fff4a8"), Color("ffd9ec")].pick_random()
 		img.fill_rect(Rect2i(int(q.x), int(q.y), s, s), c)
+		(pair[1] as Image).fill_rect(Rect2i(int(q.x), int(q.y), s, s), mark)
 	dirty |= 1 << surf
 
 
@@ -987,7 +1019,9 @@ func _fill() -> void:
 		design.fix_skin_fx()
 		for pair: Array in design.surfaces():
 			(pair[1] as Image).fill(fx_col)
+	design.glitter = false  # a fill covers any glitter that was there
 	if glitter:
+		surf = design.surfaces()
 		for k in surf.size():
 			var img: Image = surf[k][0]
 			for i in 60 * img.get_width() / CarDesign.PAINT_W:
