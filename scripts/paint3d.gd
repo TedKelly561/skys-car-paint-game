@@ -6,14 +6,18 @@ extends Control
 ## even underneath. The right stick spins it too.
 
 const VIEW := Rect2(250, 96, 850, 588)
+const MIN_PITCH := 0.08  # lowest the camera goes: just above the ground, never underneath
+const MAX_PITCH := 1.35
+const HOME_YAW := 0.75
+const HOME_PITCH := 0.32
 const STEP := 7.0  # screen pixels between paint blobs along a stroke
 
 var studio: Control
 var car: Car3D
 var cam: Camera3D
 var vp: SubViewport
-var yaw := 0.75
-var pitch := 0.32
+var yaw := HOME_YAW
+var pitch := HOME_PITCH
 var dist := 8.2
 var painting := false
 var turning := false
@@ -69,6 +73,19 @@ func setup(st: Control) -> void:
 		var dir := -1.0 if k == 0 else 1.0
 		arrow.pressed.connect(func() -> void: turn(Vector2(dir * 0.7, 0.0)))
 		add_child(arrow)
+	# one big button that puts the view back the way it started
+	var home := IconButton.make(Vector2(76, 76), Color("3fbf5a"))
+	home.draw_fn = func(ci: CanvasItem, r: Rect2) -> void:  # a little car inside a turning arrow
+		var c := r.get_center()
+		ci.draw_arc(c, 27.0, -2.6, 2.2, 24, Color.WHITE, 5.0)
+		ci.draw_colored_polygon(PackedVector2Array([c + Vector2(30, 8), c + Vector2(18, 2), c + Vector2(34, -6)]), Color.WHITE)
+		ci.draw_rect(Rect2(c + Vector2(-14, -2), Vector2(28, 11)), Color.WHITE)
+		ci.draw_rect(Rect2(c + Vector2(-8, -9), Vector2(16, 8)), Color.WHITE)
+		ci.draw_circle(c + Vector2(-8, 10), 4.0, Color("3fbf5a"))
+		ci.draw_circle(c + Vector2(8, 10), 4.0, Color("3fbf5a"))
+	home.position = Vector2(size.x * 0.5 - 38, size.y - 92)
+	home.pressed.connect(reset_view)
+	add_child(home)
 
 
 ## Makes the 3D car again after she changes a part (body, wheels, add-ons...).
@@ -109,10 +126,17 @@ func _process(delta: float) -> void:
 		turn(stick * 2.4 * delta)
 
 
+## Back to the starting view: car side-on, camera a little above.
+func reset_view() -> void:
+	yaw = HOME_YAW
+	pitch = HOME_PITCH
+	_place_camera()
+
+
 ## Spins (x) and tilts (y) the car, in radians.
 func turn(by: Vector2) -> void:
 	yaw -= by.x
-	pitch = clampf(pitch + by.y, -0.55, 1.35)
+	pitch = clampf(pitch + by.y, MIN_PITCH, MAX_PITCH)  # never under the turntable
 	_place_camera()
 
 
