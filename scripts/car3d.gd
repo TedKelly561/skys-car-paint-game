@@ -27,7 +27,7 @@ uniform sampler2D fx_l : filter_nearest, repeat_disable;
 uniform sampler2D fx_t : filter_nearest, repeat_disable;
 uniform float magic = 0.0;
 uniform float mud = 0.0;
-uniform float glitter = 0.0;
+uniform float glitter_all = 0.0;
 varying vec3 lp;
 
 vec3 hsv2rgb(vec3 c) {
@@ -61,8 +61,10 @@ void fragment() {
 	vec3 col = texture(paint, UV).rgb * w_r + texture(paint_l, ul).rgb * w_l + texture(paint_t, ut).rgb * w_t;
 	vec2 su = lp.zy * 2.5 + vec2(lp.x * 1.7, 0.0);  // a spot on the car, for sparkles and mud
 	vec3 glow = vec3(0.0);
+	float speck = 0.0;  // 1 where glitter paint is
 	if (magic > 0.5) {
 		vec4 f = texture(fx, UV) * w_r + texture(fx_l, ul) * w_l + texture(fx_t, ut) * w_t;
+		speck = step(0.5, f.b);
 		if (f.g > 0.5) {  // color-changing paint
 			vec3 hh = rgb2hsv(col);
 			hh.x = fract(hh.x + TIME * 0.22 - lp.z * 0.09);
@@ -82,10 +84,12 @@ void fragment() {
 	ALBEDO = col;
 	ROUGHNESS = mix(0.35, 0.95, m);
 	EMISSION = glow * (1.0 - m);
-	if (glitter > 0.5) {
+	if (speck > 0.5 || glitter_all > 0.5) {
 		vec2 g = floor(su * 12.0);
 		float tw = hash(g + floor(TIME * 6.0));
-		EMISSION += vec3(1.0, 0.95, 0.7) * step(0.985, tw) * (1.0 - m) * 2.0;
+		// glitter paint twinkles a lot where she painted it; an older car twinkles lightly all over
+		float rate = speck > 0.5 ? 0.9 : 0.985;
+		EMISSION += vec3(1.0, 0.95, 0.7) * step(rate, tw) * (1.0 - m) * 2.2;
 	}
 }
 "
@@ -140,8 +144,8 @@ func build() -> void:
 	sh.code = BODY_SHADER
 	body_mat = ShaderMaterial.new()
 	body_mat.shader = sh
-	body_mat.set_shader_parameter("glitter", 1.0 if design.glitter else 0.0)
 	body_mat.set_shader_parameter("mud", mud)
+	body_mat.set_shader_parameter("glitter_all", 1.0 if design.glitter and design.glitter_all else 0.0)
 	_make_textures()
 
 	var mb := MB3D.new()
@@ -673,6 +677,8 @@ func _make_textures() -> void:
 
 ## Shows new paint. `which` picks the pictures that changed: 1 right side, 2 left side, 4 band.
 func refresh_paint(which := 7) -> void:
+	if body_mat:
+		body_mat.set_shader_parameter("glitter_all", 1.0 if design.glitter and design.glitter_all else 0.0)
 	if not design.skin3d or (design.magic and fx_tex == null) or left_tex == paint_tex:
 		# the car just started using its own 3D pictures or magic paint
 		_make_textures()

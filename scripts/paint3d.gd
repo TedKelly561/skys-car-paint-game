@@ -3,7 +3,8 @@ extends Control
 ## The 3D painting view inside the paint studio. Her car stands on a little
 ## turntable: dragging on the car paints it, dragging anywhere else spins and
 ## tilts it, so she can paint both sides, the roof, the hood, the back and
-## even underneath. The right stick spins it too.
+## even underneath. The right stick spins it too. The lock button holds the
+## car still, so a finger that slides off the car cannot move it.
 
 const VIEW := Rect2(250, 96, 850, 588)
 const MIN_PITCH := 0.08  # lowest the camera goes: just above the ground, never underneath
@@ -21,6 +22,11 @@ var pitch := HOME_PITCH
 var dist := 8.2
 var painting := false
 var turning := false
+var locked := false  # the car stays put
+var lock_yaw := 0.0  # where the car sat the moment she locked it
+var lock_pitch := 0.0
+var waiting := false  # locked, and her finger came down beside the car
+var movers: Array[IconButton] = []  # the buttons that move the car, hidden while locked
 var last := Vector2.ZERO
 
 
@@ -73,6 +79,7 @@ func setup(st: Control) -> void:
 		var dir := -1.0 if k == 0 else 1.0
 		arrow.pressed.connect(func() -> void: turn(Vector2(dir * 0.7, 0.0)))
 		add_child(arrow)
+		movers.append(arrow)
 	# one big button that puts the view back the way it started
 	var home := IconButton.make(Vector2(76, 76), Color("3fbf5a"))
 	home.draw_fn = func(ci: CanvasItem, r: Rect2) -> void:  # a little car inside a turning arrow
@@ -86,6 +93,20 @@ func setup(st: Control) -> void:
 	home.position = Vector2(size.x * 0.5 - 38, size.y - 92)
 	home.pressed.connect(reset_view)
 	add_child(home)
+	movers.append(home)
+
+
+## Holds the car where it is, or lets it move again.
+func set_locked(on: bool) -> void:
+	locked = on
+	turning = false
+	waiting = false
+	if on:  # hold it exactly where it sits right now
+		lock_yaw = yaw
+		lock_pitch = pitch
+		_place_camera()
+	for b in movers:
+		b.visible = not on
 
 
 ## Makes the 3D car again after she changes a part (body, wheels, add-ons...).
@@ -117,6 +138,10 @@ func _process(delta: float) -> void:
 	if pending and car:
 		car.refresh_paint(pending)
 		pending = 0
+	if locked and (not is_equal_approx(yaw, lock_yaw) or not is_equal_approx(pitch, lock_pitch)):
+		yaw = lock_yaw  # nothing may move a locked car
+		pitch = lock_pitch
+		_place_camera()
 	var stick := Vector2.ZERO
 	for p in Input.get_connected_joypads():
 		var a := Vector2(Input.get_joy_axis(p, JOY_AXIS_RIGHT_X), Input.get_joy_axis(p, JOY_AXIS_RIGHT_Y))
@@ -128,6 +153,8 @@ func _process(delta: float) -> void:
 
 ## Back to the starting view: car side-on, camera a little above.
 func reset_view() -> void:
+	if locked:
+		return
 	yaw = HOME_YAW
 	pitch = HOME_PITCH
 	_place_camera()
@@ -135,6 +162,8 @@ func reset_view() -> void:
 
 ## Spins (x) and tilts (y) the car, in radians.
 func turn(by: Vector2) -> void:
+	if locked:
+		return
 	yaw -= by.x
 	pitch = clampf(pitch + by.y, MIN_PITCH, MAX_PITCH)  # never under the turntable
 	_place_camera()
@@ -154,7 +183,7 @@ func _gui_input(event: InputEvent) -> void:
 			press(event.position)
 		else:
 			release()
-	elif event is InputEventMouseMotion and (painting or turning):
+	elif event is InputEventMouseMotion and (painting or turning or waiting):
 		move(event.position)
 
 
@@ -162,7 +191,10 @@ func press(at: Vector2) -> void:
 	last = at
 	var p: Variant = touch_point(at)
 	if p == null:
-		turning = true
+		if locked:
+			waiting = true
+		else:
+			turning = true
 		return
 	painting = studio.begin_3d(p)
 
@@ -178,7 +210,14 @@ func move(at: Vector2) -> void:
 	var n := mini(int(d / STEP), 40)
 	for i in range(1, n + 1):
 		var p: Variant = touch_point(last.lerp(at, float(i) / n))
-		if p != null:
+		if p == null:
+			continue
+		if waiting:  # she has slid onto the car: start the stroke here
+			waiting = false
+			painting = studio.begin_3d(p)
+			if not painting:
+				break
+		else:
 			studio.dab_3d(p, d / n)
 	last = at
 	studio.show_paint()
@@ -189,3 +228,4 @@ func release() -> void:
 		studio.end_stroke()
 	painting = false
 	turning = false
+	waiting = false

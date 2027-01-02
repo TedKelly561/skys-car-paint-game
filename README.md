@@ -4,6 +4,7 @@ An original kids' game: design and paint your own car, then drive it through the
 
 ## What is in the game
 
+- **Paint in 3D**: the 3D button puts the car on a turntable. The padlock across from it holds the car still while she paints; tap again to let it move.
 - **Paint studio**: finger painting on the car, three brush sizes, paint bucket, eraser, undo, rainbow paint, glitter paint and six stamps.
 - **Parts**: five car bodies (including a monster truck), four wheel styles, five animal drivers with wagging tails, and twelve add-ons that can be worn together. Some are bought with stars.
 - **Garage**: keeps every car. Each car has buttons to repaint it, give it to player 2, take a photo, or throw it away (two taps).
